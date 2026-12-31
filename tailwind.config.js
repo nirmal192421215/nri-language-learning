@@ -6,6 +6,9 @@ module.exports = {
     "./screens/**/*.{js,jsx,ts,tsx}"
   ],
   presets: [require("nativewind/preset")],
+  corePlugins: {
+    preflight: false,
+  },
   theme: {
     extend: {
       colors: {
