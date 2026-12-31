@@ -9,10 +9,18 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useAuth } from '../../context/AuthContext';
 import { Colors, Fonts, Radius, Shadow } from '../../components/KidsTheme';
+import {
+  SUPPORTED_LANGUAGES,
+  TOTAL_LEARNING_MODULES,
+  countValidCompletedModules,
+  getModuleCompletionPercent,
+  getTierFromLevel,
+} from '../../constants/learning';
 
 const avatars: Record<string, any> = {
   tiger: require('../../assets/avatars/tiger.png'),
   panda: require('../../assets/avatars/panda.png'),
+  monkey: require('../../assets/avatars/monkey.png'),
   elephant: require('../../assets/avatars/elephant.png'),
   lion: require('../../assets/avatars/lion.png'),
   koala: require('../../assets/avatars/koala.png'),
@@ -37,12 +45,23 @@ const TIER_GRADIENT: Record<string, [string, string]> = {
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { user, logout, updateProfile, setLearningLanguage } = useAuth();
+  const { user, logout, deleteAccount, updateProfile, setLearningLanguage } = useAuth();
 
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(user?.name === '[object Object]' ? '' : (user?.name || ''));
   const [editAvatar, setEditAvatar] = useState<AvatarKey>((user?.avatar as AvatarKey) || 'tiger');
   const [editLanguage, setEditLanguage] = useState(user?.learningLanguage || 'tamil');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // Keep edit form synced whenever user updates after reload/hydration
+  useEffect(() => {
+    if (user && !isEditing) {
+      setEditName(user.name === '[object Object]' ? '' : (user.name || ''));
+      setEditAvatar((user.avatar as AvatarKey) || 'tiger');
+      setEditLanguage(user.learningLanguage || 'tamil');
+    }
+  }, [user, isEditing]);
 
   const saveScale = useSharedValue(1);
   const avatarBounce = useSharedValue(1);
@@ -61,18 +80,32 @@ export default function ProfileScreen() {
 
   const currentAvatar = (user.avatar as AvatarKey) || 'tiger';
   const displayName = user.name === '[object Object]' ? 'Champion' : (user.name || 'Champion');
-  const completedCount = (user.completedModules || []).length;
-  const progressPct = (completedCount / 4) * 100;
+  const completedCount = countValidCompletedModules(user.completedModules);
+  const progressPct = getModuleCompletionPercent(user.completedModules);
   const earnedBadges = BADGES.filter(b => b.condition(user)).slice(0, 5);
-  const tier = user.level?.includes('Pro') ? 'Pro' : user.level?.includes('Intermediate') ? 'Intermediate' : 'Beginner';
+  const tier = getTierFromLevel(user.level);
   const tierGrad = TIER_GRADIENT[tier] || TIER_GRADIENT.Beginner;
 
   const handleSave = async () => {
-    await updateProfile(editName, editAvatar);
-    if (setLearningLanguage && editLanguage !== user.learningLanguage) {
-      await setLearningLanguage(editLanguage);
+    setSaveError(null);
+    if (!editName.trim()) {
+      setSaveError('Please enter a display name.');
+      return;
     }
-    setIsEditing(false);
+    try {
+      await updateProfile(editName.trim(), editAvatar);
+      if (setLearningLanguage && editLanguage !== user.learningLanguage) {
+        await setLearningLanguage(editLanguage);
+      }
+      setIsEditing(false);
+    } catch (err: any) {
+      if (err?.status === 0 || err?.status === 408 || err?.status === 503) {
+        // Offline/waking server: saved locally and queued in pendingProfileSync
+        setIsEditing(false);
+      } else {
+        setSaveError(err?.message || 'Could not save profile. Please try again.');
+      }
+    }
   };
 
   return (
@@ -127,7 +160,7 @@ export default function ProfileScreen() {
               
               <Text style={styles.editLabel}>Target Language 🌍</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-                {['tamil', 'hindi', 'telugu', 'malayalam', 'kannada', 'spanish', 'french', 'german'].map(l => (
+                {SUPPORTED_LANGUAGES.map(l => (
                   <Pressable key={l} onPress={() => setEditLanguage(l)} style={{ backgroundColor: editLanguage === l ? Colors.purple : 'rgba(255,255,255,0.2)', paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radius.pill, borderWidth: 2, borderColor: editLanguage === l ? '#FFF' : 'rgba(255,255,255,0.3)' }}>
                     <Text style={{ fontFamily: Fonts.bodySemi, color: '#FFF', textTransform: 'capitalize' }}>{l}</Text>
                   </Pressable>
@@ -139,9 +172,15 @@ export default function ProfileScreen() {
                 style={styles.nameInput}
                 value={editName}
                 onChangeText={setEditName}
+                maxLength={40}
                 placeholder="Your awesome name"
                 placeholderTextColor="rgba(255,255,255,0.5)"
               />
+              {saveError ? (
+                <Text style={{ color: '#FEF08A', fontFamily: Fonts.bodySemi, marginBottom: 12, textAlign: 'center' }}>
+                  {saveError}
+                </Text>
+              ) : null}
               <Animated.View style={saveStyle}>
                 <Pressable style={styles.saveBtn}
                   onPressIn={() => { saveScale.value = withSpring(0.95); }}
@@ -189,7 +228,7 @@ export default function ProfileScreen() {
                   style={[styles.progressFill, { width: `${progressPct}%` as any }]}
                 />
               </View>
-              <Text style={styles.progressSub}>{completedCount} of 4 islands conquered! 🏝️</Text>
+              <Text style={styles.progressSub}>{completedCount} of {TOTAL_LEARNING_MODULES} islands conquered! 🏝️</Text>
             </Animated.View>
 
             {/* Badges */}
@@ -214,16 +253,53 @@ export default function ProfileScreen() {
               )}
             </Animated.View>
 
-            {/* Logout */}
-            <Animated.View entering={FadeInUp.delay(450).springify()}>
-              <Pressable onPress={async () => {
-                await logout();
-                if (typeof window !== 'undefined') window.location.href = '/';
-                else router.replace('/');
-              }} style={styles.logoutBtn}>
+            {/* Logout & Delete Account */}
+            <Animated.View entering={FadeInUp.delay(450).springify()} style={{ gap: 12 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Log out"
+                onPress={async () => {
+                  await logout();
+                  router.replace('/');
+                }}
+                style={styles.logoutBtn}
+              >
                 <Text style={styles.logoutEmoji}>🚪</Text>
                 <Text style={styles.logoutText}>Log Out</Text>
               </Pressable>
+
+              {!confirmDelete ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete account"
+                  onPress={() => setConfirmDelete(true)}
+                  style={{ alignItems: 'center', paddingVertical: 10 }}
+                >
+                  <Text style={{ fontFamily: Fonts.bodySemi, fontSize: 13, color: Colors.textLight }}>
+                    Delete my account & data
+                  </Text>
+                </Pressable>
+              ) : (
+                <View style={{ backgroundColor: Colors.redLight, borderRadius: Radius.lg, padding: 16, borderWidth: 2, borderColor: Colors.red, gap: 10 }}>
+                  <Text style={{ fontFamily: Fonts.body, fontSize: 14, color: Colors.textDark, textAlign: 'center' }}>
+                    Are you sure? This deletes your progress and chat messages.
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <Pressable onPress={() => setConfirmDelete(false)} style={{ flex: 1, backgroundColor: '#FFFFFF', borderRadius: Radius.pill, paddingVertical: 10, alignItems: 'center' }}>
+                      <Text style={{ fontFamily: Fonts.body, color: Colors.textMid }}>Cancel</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={async () => {
+                        await deleteAccount();
+                        router.replace('/');
+                      }}
+                      style={{ flex: 1, backgroundColor: Colors.red, borderRadius: Radius.pill, paddingVertical: 10, alignItems: 'center' }}
+                    >
+                      <Text style={{ fontFamily: Fonts.body, color: '#FFFFFF' }}>Delete</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
             </Animated.View>
           </>
         )}

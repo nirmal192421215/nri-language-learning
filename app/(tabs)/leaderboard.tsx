@@ -1,12 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, Platform } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, Image, Platform, ActivityIndicator, Pressable } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { FadeInUp, FadeInLeft, FadeInDown, useSharedValue, useAnimatedStyle, withRepeat, withSequence, withSpring, withTiming, Easing } from 'react-native-reanimated';
+import Animated, { FadeInUp, FadeInLeft, FadeInDown, useSharedValue, useAnimatedStyle, withRepeat, withSequence, withTiming, Easing } from 'react-native-reanimated';
 import { useAuth } from '../../context/AuthContext';
 import MascotAssistant from '../../components/MascotAssistant';
 import { Colors, Fonts, Radius, Shadow } from '../../components/KidsTheme';
-
-const API_URL = 'https://nri-language-learning.onrender.com/api';
+import { apiFetch } from '../../utils/api';
 
 const avatars: Record<string, any> = {
   tiger: require('../../assets/avatars/tiger.png'),
@@ -19,7 +19,7 @@ const avatars: Record<string, any> = {
   penguin: require('../../assets/avatars/penguin.png'),
 };
 
-type LeaderboardUser = { _id: string; name: string; avatar: string; xp: number; level: string; };
+type LeaderboardUser = { id?: string; _id?: string; name: string; avatar: string; xp: number; level: string; };
 
 const PODIUM_CONFIG = [
   { gradient: ['#FACC15', '#F59E0B'] as [string, string], glow: Colors.yellow, crown: '👑', size: 90, label: '1st', height: 100 },
@@ -41,28 +41,28 @@ function FloatingStar({ top, left, right, delay = 0 }: any) {
 export default function LeaderboardScreen() {
   const { user } = useAuth();
   const [leaderboard, setLeaderboard] = useState<LeaderboardUser[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const fetchLeaderboard = async () => {
+  const fetchLeaderboard = useCallback(async () => {
     try {
-      const res = await fetch(`${API_URL}/leaderboard`);
-      const data = await res.json();
-      if (data && data.error) {
-        const mock: LeaderboardUser[] = [
-          { _id: '2', name: 'Priya', avatar: 'panda', xp: 21100, level: 'Intermediate - Level 8' },
-          { _id: '3', name: 'Karthik', avatar: 'tiger', xp: 18500, level: 'Beginner - Level 12' },
-          { _id: '4', name: 'Meera', avatar: 'elephant', xp: 15200, level: 'Beginner - Level 10' },
-          { _id: '5', name: 'Rahul', avatar: 'monkey', xp: 12000, level: 'Beginner - Level 6' },
-        ];
-        if (user) mock.push({ _id: user.email || '1', name: user.name, avatar: user.avatar || 'tiger', xp: user.xp > 0 ? user.xp : 25400, level: user.level || 'Pro - Level 5' });
-        else mock.push({ _id: '1', name: 'Arjun', avatar: 'lion', xp: 25400, level: 'Pro - Level 5' });
-        setLeaderboard(mock.sort((a, b) => b.xp - a.xp));
-      } else {
-        setLeaderboard(Array.isArray(data) ? data : []);
-      }
-    } catch { }
-  };
+      setErrorMsg(null);
+      const data = await apiFetch<LeaderboardUser[]>('/leaderboard', {}, 12_000);
+      setLeaderboard(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Could not load rankings right now.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-  useEffect(() => { fetchLeaderboard(); const iv = setInterval(fetchLeaderboard, 10000); return () => clearInterval(iv); }, [user]);
+  useFocusEffect(
+    useCallback(() => {
+      fetchLeaderboard();
+      const iv = setInterval(fetchLeaderboard, 15_000);
+      return () => clearInterval(iv);
+    }, [fetchLeaderboard])
+  );
 
   const getAvatar = (key: string) => avatars[key] || avatars.tiger;
   const getTier = (l: string) => l ? l.split(' - ')[0] : 'Beginner';
@@ -102,7 +102,7 @@ export default function LeaderboardScreen() {
               const cfg = PODIUM_CONFIG[podiumRankIndex[i]];
               const isCenter = i === 1; // 1st place is center
               return (
-                <View key={lb._id} style={[styles.podiumSlot, isCenter && { marginBottom: 0 }]}>
+                <View key={lb.id || lb._id || `podium-${i}`} style={[styles.podiumSlot, isCenter && { marginBottom: 0 }]}>
                   {/* Crown */}
                   <Text style={[styles.podiumCrown, isCenter && { fontSize: 40 }]}>{cfg.crown}</Text>
 
@@ -136,10 +136,11 @@ export default function LeaderboardScreen() {
 
           {rest.map((lb, index) => {
             const rank = index + 4;
-            const isCurrentUser = user && user.name === lb.name;
+            const entryId = lb.id || lb._id;
+            const isCurrentUser = Boolean(user && entryId && user.id === entryId);
             return (
               <Animated.View
-                key={lb._id || `lb-${index}`}
+                key={entryId || `lb-${index}`}
                 entering={FadeInLeft.delay(index * 80).springify()}
                 style={[styles.rankRow, isCurrentUser && styles.rankRowMe]}
               >
@@ -170,7 +171,27 @@ export default function LeaderboardScreen() {
             );
           })}
 
-          {leaderboard.length === 0 && (
+          {isLoading && (
+            <View style={styles.emptyState}>
+              <ActivityIndicator size="large" color={Colors.purple} />
+              <Text style={styles.emptyText}>Loading champions...</Text>
+            </View>
+          )}
+
+          {!isLoading && errorMsg && (
+            <View style={styles.emptyState}>
+              <Text style={{ fontSize: 40 }}>📡</Text>
+              <Text style={[styles.emptyText, { textAlign: 'center' }]}>{errorMsg}</Text>
+              <Pressable
+                onPress={fetchLeaderboard}
+                style={{ backgroundColor: Colors.purple, paddingHorizontal: 24, paddingVertical: 12, borderRadius: Radius.pill }}
+              >
+                <Text style={{ fontFamily: Fonts.body, color: '#FFFFFF' }}>Retry</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {!isLoading && !errorMsg && leaderboard.length === 0 && (
             <View style={styles.emptyState}>
               <Text style={{ fontSize: 48 }}>🚀</Text>
               <Text style={styles.emptyText}>Be the first champion!</Text>

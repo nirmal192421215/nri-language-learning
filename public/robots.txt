@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://nri-language-learning.vercel.app/sitemap.xml

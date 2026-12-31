@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, Dimensions } from 'react-native';
-import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import * as Speech from 'expo-speech';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from 'expo-router';
+import { SPEECH_CODES } from '../../constants/translations';
+import LetterTracingCanvas from './LetterTracingCanvas';
 
 const { width } = Dimensions.get('window');
 const isDesktop = width > 768;
@@ -81,10 +84,22 @@ export default function AlphabetGridUI({ skill, title }: { skill: string; title:
   
   const letters = ALPHABETS[lang] || ALPHABETS['tamil'];
   const [activeLetter, setActiveLetter] = useState<number | null>(null);
+  const [showTracer, setShowTracer] = useState(false);
+  const [tracedSet, setTracedSet] = useState<Record<string, boolean>>({});
 
   const handlePress = (index: number) => {
     setActiveLetter(index);
-    // In a real app, this is where we would trigger expo-av to play the sound.
+    const letter = letters[index]?.letter;
+    if (letter) {
+      Speech.stop();
+      Speech.speak(letter, { language: SPEECH_CODES[lang] || 'ta-IN', rate: 0.8, pitch: 1 });
+    }
+  };
+
+  const handleTraceComplete = (letter: string) => {
+    if (tracedSet[letter]) return;
+    setTracedSet((prev) => ({ ...prev, [letter]: true }));
+    updateProgress(5);
   };
 
   return (
@@ -93,13 +108,38 @@ export default function AlphabetGridUI({ skill, title }: { skill: string; title:
       <Text style={styles.headerSub}>Tap any letter to hear its sound and translation.</Text>
 
       {activeLetter !== null && (
-        <Animated.View entering={FadeIn} style={styles.activeDisplayCard}>
-          <Text style={styles.activeLetterText}>{letters[activeLetter].letter}</Text>
-          <View style={styles.activeDetailsBox}>
-            <Text style={styles.activeSoundText}>/{letters[activeLetter].sound}/</Text>
-            <Text style={styles.activeDescText}>{letters[activeLetter].desc}</Text>
-          </View>
-        </Animated.View>
+        <>
+          <Animated.View entering={FadeIn} style={styles.activeDisplayCard}>
+            <Text style={styles.activeLetterText}>{letters[activeLetter].letter}</Text>
+            <View style={styles.activeDetailsBox}>
+              <Text style={styles.activeSoundText}>/{letters[activeLetter].sound}/</Text>
+              <Text style={styles.activeDescText}>{letters[activeLetter].desc}</Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setShowTracer((v) => !v)}
+              style={{
+                marginTop: 16,
+                backgroundColor: 'white',
+                paddingHorizontal: 18,
+                paddingVertical: 10,
+                borderRadius: 999,
+              }}
+            >
+              <Text style={{ fontWeight: 'bold', color: '#059669' }}>
+                {showTracer ? 'Hide Tracing Pad' : '✍️ Trace this letter (+5 XP)'}
+              </Text>
+            </Pressable>
+          </Animated.View>
+
+          {showTracer && (
+            <LetterTracingCanvas
+              letter={letters[activeLetter].letter}
+              sound={letters[activeLetter].sound}
+              onComplete={() => handleTraceComplete(letters[activeLetter].letter)}
+            />
+          )}
+        </>
       )}
 
       <View style={styles.grid}>
@@ -135,7 +175,7 @@ export default function AlphabetGridUI({ skill, title }: { skill: string; title:
         <View style={{ marginTop: 20, padding: 20, backgroundColor: '#FEF3C7', borderRadius: 16, alignItems: 'center', borderWidth: 2, borderColor: '#F59E0B' }}>
           <Text style={{ fontSize: 40 }}>🎉</Text>
           <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#1F2937', marginBottom: 8 }}>Level Up!</Text>
-          <Text style={{ fontSize: 16, color: '#4B5563', textAlign: 'center', marginBottom: 16 }}>All 4 modules done! Welcome to <Text style={{ fontWeight: 'bold', color: '#10B981' }}>{newTier}</Text>!</Text>
+          <Text style={{ fontSize: 16, color: '#4B5563', textAlign: 'center', marginBottom: 16 }}>All 6 islands done! Welcome to <Text style={{ fontWeight: 'bold', color: '#10B981' }}>{newTier}</Text>!</Text>
           <Pressable style={[styles.completeBtn, { backgroundColor: '#F59E0B' }]} onPress={() => router.replace('/(tabs)')}>
             <Text style={styles.completeBtnText}>Start {newTier} Phase 🚀</Text>
           </Pressable>

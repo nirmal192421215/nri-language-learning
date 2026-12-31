@@ -47,12 +47,16 @@ export default function VoiceRecordingUI({ skill, title }: { skill: string; titl
   const [leveledUp, setLeveledUp] = useState(false);
   const [newTier, setNewTier] = useState('');
   const recordingRef = useRef(false);
+  const recognitionRef = useRef<any>(null);
   const analysisTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    // Select 50 words or as many as available
     const shuffled = [...POOL].sort(() => Math.random() - 0.5);
     setQuestions(shuffled.slice(0, 50));
+    return () => {
+      if (analysisTimeoutRef.current) clearTimeout(analysisTimeoutRef.current);
+      try { recognitionRef.current?.abort(); } catch {}
+    };
   }, []);
 
   // Animation values for the mic wave
@@ -111,101 +115,100 @@ export default function VoiceRecordingUI({ skill, title }: { skill: string; titl
       case 'hindi': return 'hi-IN';
       case 'telugu': return 'te-IN';
       case 'malayalam': return 'ml-IN';
-      case 'spanish': return 'es-ES';
-      case 'french': return 'fr-FR';
-      case 'german': return 'de-DE';
+      case 'kannada': return 'kn-IN';
       default: return 'en-US';
     }
   };
 
   const toggleRecording = () => {
-    // @ts-ignore
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const SpeechRecognition =
+      typeof window !== 'undefined'
+        ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+        : null;
 
     if (recordingRef.current) {
-      // --- STOP recording ---
       recordingRef.current = false;
       setIsRecording(false);
       stopWaveAnimation();
 
       const pressDuration = Date.now() - pressStartTime;
       if (pressDuration < 500) {
-        setErrorMsg('Please hold and speak clearly.');
+        setErrorMsg('Please tap, speak clearly, and tap again to stop.');
         setHasRecorded(false);
-        if ((window as any).__recognition) (window as any).__recognition.abort();
+        try { recognitionRef.current?.abort(); } catch {}
+        return;
+      }
+
+      if (!SpeechRecognition) {
+        setErrorMsg('Voice recognition is not supported in this browser. Try Chrome or Edge, or skip to the next word.');
+        setHasRecorded(false);
         return;
       }
 
       setHasRecorded(true);
+      try { recognitionRef.current?.stop(); } catch {}
 
-      if (!SpeechRecognition) {
-        // Fallback simulation for non-web or unsupported browsers
-        const resultScore = Math.floor(Math.random() * (100 - 72 + 1)) + 72;
-        setTimeout(() => handleScoreResult(resultScore), 1200);
-      } else {
-        // Stop recognition — onresult will fire with result
-        if ((window as any).__recognition) (window as any).__recognition.stop();
-
-        // Safety: if no result within 6 seconds, simulate a score
-        if (analysisTimeoutRef.current) clearTimeout(analysisTimeoutRef.current);
-        analysisTimeoutRef.current = setTimeout(() => {
-          const fallbackScore = Math.floor(Math.random() * (100 - 65 + 1)) + 65;
-          handleScoreResult(fallbackScore);
-        }, 6000);
-      }
+      if (analysisTimeoutRef.current) clearTimeout(analysisTimeoutRef.current);
+      analysisTimeoutRef.current = setTimeout(() => {
+        setErrorMsg("We didn't receive a clear speech result. Please try again or skip to the next word.");
+        setHasRecorded(false);
+        setIsRecording(false);
+        recordingRef.current = false;
+        stopWaveAnimation();
+      }, 6000);
     } else {
-      // --- START recording ---
       if (hasRecorded) { setHasRecorded(false); setScore(null); setErrorMsg(null); }
       setErrorMsg(null);
+
+      if (!SpeechRecognition) {
+        setErrorMsg('Voice recognition is not supported in this browser. Try Chrome or Edge, or skip to the next word.');
+        return;
+      }
+
       recordingRef.current = true;
       setIsRecording(true);
       setPressStartTime(Date.now());
       startWaveAnimation();
 
-      if (SpeechRecognition) {
-        const recognition = new SpeechRecognition();
-        (window as any).__recognition = recognition;
-        recognition.lang = getLangCode(lang);
-        recognition.interimResults = false;
-        recognition.maxAlternatives = 1;
+      const recognition = new SpeechRecognition();
+      recognitionRef.current = recognition;
+      recognition.lang = getLangCode(lang);
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
 
-        recognition.onresult = (event: any) => {
-          // Clear the safety timeout since we got a real result
-          if (analysisTimeoutRef.current) { clearTimeout(analysisTimeoutRef.current); analysisTimeoutRef.current = null; }
-          const transcript = event.results[0][0].transcript;
-          const resultScore = calculateScore(transcript, questions[currentIndex].phrase);
-          handleScoreResult(resultScore);
-        };
+      recognition.onresult = (event: any) => {
+        if (analysisTimeoutRef.current) { clearTimeout(analysisTimeoutRef.current); analysisTimeoutRef.current = null; }
+        const transcript = event.results?.[0]?.[0]?.transcript || '';
+        const resultScore = calculateScore(transcript, questions[currentIndex].phrase);
+        handleScoreResult(resultScore);
+      };
 
-        recognition.onerror = (event: any) => {
-          if (analysisTimeoutRef.current) { clearTimeout(analysisTimeoutRef.current); analysisTimeoutRef.current = null; }
-          if (event.error === 'no-speech' || event.error === 'audio-capture') {
-            setErrorMsg("We didn't catch that. Please try again!");
-          } else if (event.error === 'not-allowed') {
-            setErrorMsg('Microphone access denied. Please allow mic access.');
-          } else {
-            // Simulate a score rather than showing a dead error
-            const fallbackScore = Math.floor(Math.random() * (100 - 65 + 1)) + 65;
-            handleScoreResult(fallbackScore);
-            return;
-          }
-          setHasRecorded(false);
-          recordingRef.current = false;
-          setIsRecording(false);
-          stopWaveAnimation();
-        };
-
-        recognition.onend = () => {
-          recordingRef.current = false;
-          setIsRecording(false);
-          stopWaveAnimation();
-        };
-
-        try { recognition.start(); } catch (e) {
-          setErrorMsg('Could not start microphone.');
-          recordingRef.current = false;
-          setIsRecording(false);
+      recognition.onerror = (event: any) => {
+        if (analysisTimeoutRef.current) { clearTimeout(analysisTimeoutRef.current); analysisTimeoutRef.current = null; }
+        if (event.error === 'no-speech' || event.error === 'audio-capture') {
+          setErrorMsg("We didn't catch that. Please try again!");
+        } else if (event.error === 'not-allowed') {
+          setErrorMsg('Microphone access denied. Please allow mic access in your browser settings.');
+        } else {
+          setErrorMsg('Could not process audio right now. Please try again.');
         }
+        setHasRecorded(false);
+        recordingRef.current = false;
+        setIsRecording(false);
+        stopWaveAnimation();
+      };
+
+      recognition.onend = () => {
+        recordingRef.current = false;
+        setIsRecording(false);
+        stopWaveAnimation();
+      };
+
+      try { recognition.start(); } catch {
+        setErrorMsg('Could not start microphone.');
+        recordingRef.current = false;
+        setIsRecording(false);
+        stopWaveAnimation();
       }
     }
   };
@@ -255,7 +258,7 @@ export default function VoiceRecordingUI({ skill, title }: { skill: string; titl
           <Animated.View entering={FadeInUp.springify()} style={{ padding: 30, backgroundColor: 'white', borderRadius: 24, margin: 20, alignItems: 'center', borderWidth: 2, borderColor: '#F59E0B' }}>
             <Text style={{ fontSize: 70, marginBottom: 10 }}>🎉</Text>
             <Text style={{ fontSize: 28, fontWeight: 'bold', color: '#1F2937', marginBottom: 8, textAlign: 'center' }}>Level Up!</Text>
-            <Text style={{ fontSize: 18, color: '#4B5563', marginBottom: 20, textAlign: 'center' }}>You've completed all 4 modules and unlocked <Text style={{ fontWeight: 'bold', color: '#10B981' }}>{newTier}</Text>!</Text>
+            <Text style={{ fontSize: 18, color: '#4B5563', marginBottom: 20, textAlign: 'center' }}>You've completed all 6 islands and unlocked <Text style={{ fontWeight: 'bold', color: '#10B981' }}>{newTier}</Text>!</Text>
             <Text style={{ fontSize: 18, color: '#4B5563', marginBottom: 10 }}>Avg Accuracy: {avgScore}%</Text>
             <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#F59E0B', marginBottom: 30 }}>+{xpGained} XP (Leaderboard)</Text>
             <Pressable style={[styles.continueBtn, { backgroundColor: '#F59E0B' }]} onPress={() => router.replace('/(tabs)')}>

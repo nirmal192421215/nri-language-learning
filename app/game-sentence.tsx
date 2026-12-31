@@ -145,9 +145,11 @@ export default function GameSentenceScreen() {
   const checkAnswer = () => {
     const built = selectedWords.join(' ');
     if (built === currentQ.original) {
+      const bonus = timeLeft > 10 ? 20 : 10;
+      const nextScore = score + bonus;
       setStatus('correct');
-      setScore(s => s + (timeLeft > 10 ? 20 : 10));
-      nextQuestion();
+      setScore(nextScore);
+      nextQuestion(nextScore);
     } else {
       handleWrong('wrong');
     }
@@ -155,16 +157,16 @@ export default function GameSentenceScreen() {
 
   const handleWrong = (state: 'wrong' | 'timeout') => {
     setStatus(state);
-    nextQuestion();
+    nextQuestion(score);
   };
 
-  const nextQuestion = () => {
+  const nextQuestion = (latestScore: number) => {
     setTimeout(() => {
       if (currentIndex < questions.length - 1) {
         setCurrentIndex(i => i + 1);
       } else {
         setGameFinished(true);
-        if (user) updateProgress(score);
+        if (user) updateProgress(latestScore);
       }
     }, 1500);
   };

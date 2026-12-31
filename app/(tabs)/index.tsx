@@ -8,6 +8,12 @@ import Animated, {
 import { useAuth } from '../../context/AuthContext';
 import { useRouter, Redirect } from 'expo-router';
 import { GREETINGS } from '../../constants/translations';
+import {
+  TOTAL_LEARNING_MODULES,
+  countValidCompletedModules,
+  getModuleCompletionPercent,
+  getTierFromLevel,
+} from '../../constants/learning';
 import { useState, useEffect } from 'react';
 import { Colors, Fonts, Radius, Shadow } from '../../components/KidsTheme';
 import MascotAssistant from '../../components/MascotAssistant';
@@ -104,18 +110,30 @@ function IslandCard({ module, isDone, onPress, index }: any) {
 }
 
 export default function DashboardScreen() {
-  const { user, isLoading, logout } = useAuth();
+  const { user, isLoading, claimDailyBonus } = useAuth();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
   const [showReward, setShowReward] = useState(false);
 
   useEffect(() => {
+    let active = true;
+    let hideTimer: ReturnType<typeof setTimeout> | null = null;
     if (user) {
-      setTimeout(() => setShowReward(true), 800);
-      setTimeout(() => setShowReward(false), 3500);
+      claimDailyBonus().then((awarded) => {
+        if (active && awarded) {
+          setShowReward(true);
+          hideTimer = setTimeout(() => {
+            if (active) setShowReward(false);
+          }, 3200);
+        }
+      });
     }
-  }, []);
+    return () => {
+      active = false;
+      if (hideTimer) clearTimeout(hideTimer);
+    };
+  }, [Boolean(user)]);
 
   if (isLoading) {
     return (
@@ -128,14 +146,11 @@ export default function DashboardScreen() {
   }
   if (!user) return <Redirect href="/" />;
 
-  let tier = 'Beginner';
-  if (user?.level?.includes('Pro')) tier = 'Pro';
-  else if (user?.level?.includes('Intermediate')) tier = 'Intermediate';
-
+  const tier = getTierFromLevel(user?.level);
   const completedModules = user?.completedModules || [];
-  const totalPillars = 6;
-  const completedCount = completedModules.length;
-  const tierProgress = (completedCount / totalPillars) * 100;
+  const totalPillars = TOTAL_LEARNING_MODULES;
+  const completedCount = countValidCompletedModules(completedModules);
+  const tierProgress = getModuleCompletionPercent(completedModules);
   const nextTier = tier === 'Beginner' ? 'Intermediate' : tier === 'Intermediate' ? 'Pro' : 'Master';
 
   const ISLAND_CONFIGS = [
@@ -232,7 +247,7 @@ export default function DashboardScreen() {
         {/* Island world */}
         <Animated.View entering={FadeInUp.delay(250).springify()}>
           <Text style={styles.sectionTitle}>🏝️ Your Learning Islands</Text>
-          <Text style={styles.sectionSub}>Conquer all 4 to level up! ⬆️</Text>
+          <Text style={styles.sectionSub}>Conquer all {totalPillars} islands to level up! ⬆️</Text>
         </Animated.View>
 
         <View style={[styles.islandGrid, isDesktop && { flexDirection: 'row', flexWrap: 'wrap', gap: 16 }]}>

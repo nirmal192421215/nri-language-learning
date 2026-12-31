@@ -41,15 +41,19 @@ export default function SentenceBuilder({ skill, title }: { skill: string, title
     fetchLesson();
   }, [user]);
 
-  const handleSelectWord = (word: string) => {
+  const handleSelectWord = (wordIndex: number) => {
     if (checked) return;
-    setAvailableWords(prev => prev.filter(w => w !== word));
+    const word = availableWords[wordIndex];
+    if (word === undefined) return;
+    setAvailableWords(prev => prev.filter((_, i) => i !== wordIndex));
     setSelectedWords(prev => [...prev, word]);
   };
 
-  const handleDeselectWord = (word: string) => {
+  const handleDeselectWord = (wordIndex: number) => {
     if (checked) return;
-    setSelectedWords(prev => prev.filter(w => w !== word));
+    const word = selectedWords[wordIndex];
+    if (word === undefined) return;
+    setSelectedWords(prev => prev.filter((_, i) => i !== wordIndex));
     setAvailableWords(prev => [...prev, word]);
   };
 
@@ -100,7 +104,7 @@ export default function SentenceBuilder({ skill, title }: { skill: string, title
         <Animated.View entering={FadeInUp.springify()} style={[styles.card, { borderWidth: 2, borderColor: '#F59E0B' }]}>
           <Text style={{ fontSize: 60, marginBottom: 4 }}>🎉</Text>
           <Text style={{ fontSize: 24, fontWeight: 'bold', color: '#1F2937', textAlign: 'center', marginBottom: 10 }}>Level Up!</Text>
-          <Text style={{ fontSize: 16, color: '#4B5563', textAlign: 'center', marginVertical: 10 }}>All 4 modules complete! Welcome to <Text style={{ fontWeight: 'bold', color: '#10B981' }}>{newTier}</Text>!</Text>
+          <Text style={{ fontSize: 16, color: '#4B5563', textAlign: 'center', marginVertical: 10 }}>All 6 islands complete! Welcome to <Text style={{ fontWeight: 'bold', color: '#10B981' }}>{newTier}</Text>!</Text>
           <Text style={{ fontSize: 18, color: '#4B5563', marginBottom: 6 }}>Score: {score}/{questions.length}</Text>
           <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#F59E0B', marginBottom: 30 }}>+{xpGained} XP (Leaderboard)</Text>
           <Pressable style={[styles.button, { backgroundColor: '#F59E0B' }]} onPress={() => router.replace('/(tabs)')}>
@@ -141,7 +145,7 @@ export default function SentenceBuilder({ skill, title }: { skill: string, title
           <Text style={styles.placeholderText}>Tap words to form the sentence</Text>
         )}
         {selectedWords.map((word, idx) => (
-          <Pressable key={idx} style={[styles.wordChip, styles.wordChipSelected]} onPress={() => handleDeselectWord(word)}>
+          <Pressable key={idx} style={[styles.wordChip, styles.wordChipSelected]} onPress={() => handleDeselectWord(idx)}>
             <Text style={styles.wordText}>{word}</Text>
           </Pressable>
         ))}
@@ -150,7 +154,7 @@ export default function SentenceBuilder({ skill, title }: { skill: string, title
       {/* Available words */}
       <View style={styles.availableZone}>
         {availableWords.map((word, idx) => (
-          <Pressable key={idx} style={styles.wordChip} onPress={() => handleSelectWord(word)}>
+          <Pressable key={idx} style={styles.wordChip} onPress={() => handleSelectWord(idx)}>
             <Text style={styles.wordText}>{word}</Text>
           </Pressable>
         ))}

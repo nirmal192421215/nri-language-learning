@@ -70,6 +70,13 @@ export default function GamePronounceScreen() {
   const [feedback, setFeedback] = useState<{ score: number; badge: string } | null>(null);
 
   const recognitionRef = useRef<any>(null);
+  const scoreRef = useRef(0);
+  const transcriptRef = useRef('');
+  const isRecordingRef = useRef(false);
+  const currentQRef = useRef<(typeof QUESTION_POOL)[number] | undefined>(undefined);
+  const currentIndexRef = useRef(0);
+  const questionsLengthRef = useRef(0);
+  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pulseAnim = useSharedValue(1);
   const micScale = useSharedValue(1);
   const micStyle = useAnimatedStyle(() => ({ transform: [{ scale: micScale.value }] }));
@@ -78,91 +85,114 @@ export default function GamePronounceScreen() {
   useEffect(() => {
     const shuffled = [...QUESTION_POOL].sort(() => Math.random() - 0.5);
     setQuestions(shuffled.slice(0, 4));
+    questionsLengthRef.current = Math.min(4, shuffled.length);
+    return () => {
+      if (advanceTimerRef.current) clearTimeout(advanceTimerRef.current);
+      try { recognitionRef.current?.abort(); } catch {}
+    };
   }, []);
 
   const currentQ = questions[currentIndex];
+  currentQRef.current = currentQ;
+  currentIndexRef.current = currentIndex;
+  questionsLengthRef.current = questions.length;
 
   useEffect(() => {
-    if (Platform.OS === 'web' && 'webkitSpeechRecognition' in window) {
-      const SpeechRecognition = (window as any).webkitSpeechRecognition;
-      recognitionRef.current = new SpeechRecognition();
-      recognitionRef.current.continuous = false;
-      recognitionRef.current.interimResults = true;
-      recognitionRef.current.lang = speechCode; 
-      recognitionRef.current.onresult = (e: any) => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      if (!SpeechRecognition) return;
+      const rec = new SpeechRecognition();
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.lang = speechCode;
+      rec.onresult = (e: any) => {
         let t = '';
         for (let i = e.resultIndex; i < e.results.length; ++i) t += e.results[i][0].transcript;
+        transcriptRef.current = t;
         setTranscript(t);
       };
-      recognitionRef.current.onerror = () => stopRecording(true);
-      recognitionRef.current.onend = () => { if (isRecording) stopRecording(); };
+      rec.onerror = () => stopRecording(true);
+      rec.onend = () => {
+        if (isRecordingRef.current) stopRecording(false);
+      };
+      recognitionRef.current = rec;
     }
-  }, []);
+  }, [speechCode]);
 
   const startRecording = () => {
+    if (!currentQRef.current) return;
     micScale.value = withSequence(withSpring(0.9), withSpring(1));
+    transcriptRef.current = '';
     setTranscript('');
     setFeedback(null);
+    isRecordingRef.current = true;
     setIsRecording(true);
     pulseAnim.value = withRepeat(withSequence(withTiming(1.3, { duration: 600 }), withTiming(1, { duration: 600 })), -1, false);
 
     if (recognitionRef.current) {
-      try { recognitionRef.current.start(); } catch (e) {}
+      try { recognitionRef.current.start(); } catch {}
     } else {
-      setTimeout(() => setTranscript(currentQ.phrase + ' (mocked)'), 1500);
-      setTimeout(() => stopRecording(), 3000);
+      isRecordingRef.current = false;
+      setIsRecording(false);
+      pulseAnim.value = withSpring(1);
+      setFeedback({ score: 0, badge: 'Browser speech not supported (try Chrome/Edge)' });
     }
   };
 
   const stopRecording = (isError = false) => {
+    isRecordingRef.current = false;
     setIsRecording(false);
     pulseAnim.value = withSpring(1);
-    
+
     if (recognitionRef.current) {
-      try { recognitionRef.current.stop(); } catch (e) {}
+      try { recognitionRef.current.stop(); } catch {}
     }
     if (!isError) evaluatePronunciation();
   };
 
   const evaluatePronunciation = () => {
-    if (!transcript.trim()) {
+    const activeQ = currentQRef.current;
+    const latestTranscript = transcriptRef.current;
+    if (!activeQ || !latestTranscript.trim()) {
       setFeedback({ score: 0, badge: 'No Speech Detected' });
-      setTimeout(() => { setFeedback(null); setTranscript(''); }, 2500);
+      advanceTimerRef.current = setTimeout(() => { setFeedback(null); transcriptRef.current = ''; setTranscript(''); }, 2000);
       return;
     }
-    const target = currentQ.phrase.replace(/[\s.,!?]/g, '').toLowerCase();
-    const spoken = transcript.replace(/[\s.,!?]/g, '').toLowerCase();
-    
+    const target = activeQ.phrase.replace(/[\s.,!?]/g, '').toLowerCase();
+    const spoken = latestTranscript.replace(/[\s.,!?]/g, '').toLowerCase();
+
     if (!spoken) {
       setFeedback({ score: 0, badge: 'Could not understand' });
-      setTimeout(() => { setFeedback(null); setTranscript(''); }, 2500);
+      advanceTimerRef.current = setTimeout(() => { setFeedback(null); transcriptRef.current = ''; setTranscript(''); }, 2000);
       return;
     }
-    let randScore = 0;
+
     const isMatch = spoken === target || spoken.includes(target) || (target.includes(spoken) && spoken.length > target.length / 2);
+    const accuracy = isMatch ? 95 : Math.max(20, Math.round((Math.min(spoken.length, target.length) / Math.max(spoken.length, target.length, 1)) * 60));
 
-    if (isMatch) randScore = Math.floor(Math.random() * 11 + 90);
-    else randScore = Math.floor(Math.random() * 31 + 10);
+    let badge = 'Needs Practice';
+    if (accuracy >= 90) badge = 'Gold';
+    else if (accuracy >= 80) badge = 'Silver';
+    else if (accuracy >= 60) badge = 'Bronze';
 
-    let badge = 'Bronze';
-    if (randScore >= 90) badge = 'Gold';
-    else if (randScore >= 80) badge = 'Silver';
-    else if (randScore >= 60) badge = 'Bronze';
-    else badge = 'Needs Practice';
+    setFeedback({ score: accuracy, badge });
+    const points = accuracy >= 90 ? 20 : accuracy >= 80 ? 15 : accuracy >= 60 ? 10 : 0;
+    if (points > 0) {
+      scoreRef.current += points;
+      setScore(scoreRef.current);
+    }
 
-    setFeedback({ score: randScore, badge });
-    if (randScore >= 60) setScore(s => s + (randScore >= 90 ? 20 : randScore >= 80 ? 15 : 10));
-
-    setTimeout(() => {
-      if (currentIndex < questions.length - 1) {
+    advanceTimerRef.current = setTimeout(() => {
+      if (currentIndexRef.current < questionsLengthRef.current - 1) {
         setCurrentIndex(i => i + 1);
+        transcriptRef.current = '';
         setTranscript('');
         setFeedback(null);
       } else {
         setGameFinished(true);
-        if (user) updateProgress(score);
+        if (user) updateProgress(scoreRef.current);
       }
-    }, 2500);
+    }, 2000);
   };
 
   if (gameFinished) return <GameComplete score={score} onBack={() => router.replace('/games')} />;

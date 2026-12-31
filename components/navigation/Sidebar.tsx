@@ -167,11 +167,15 @@ export default function Sidebar() {
       <View style={{ flex: 1 }} />
 
       {/* Logout */}
-      <Pressable onPress={async () => {
-        await logout();
-        if (typeof window !== 'undefined') window.location.href = '/';
-        else router.replace('/');
-      }} style={styles.logoutBtn}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Log out"
+        onPress={async () => {
+          await logout();
+          router.replace('/');
+        }}
+        style={styles.logoutBtn}
+      >
         <Text style={styles.logoutIcon}>🚪</Text>
         <Text style={styles.logoutText}>Log Out</Text>
       </Pressable>

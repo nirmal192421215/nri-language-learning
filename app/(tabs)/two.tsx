@@ -1,13 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Image, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, TextInput, Pressable, Image, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { FadeInUp, FadeInRight, FadeInLeft, useSharedValue, useAnimatedStyle, withSpring, withRepeat, withSequence, withTiming, Easing } from 'react-native-reanimated';
+import Animated, { FadeInUp, FadeInRight, FadeInLeft, useSharedValue, useAnimatedStyle, withRepeat, withSequence, withTiming, Easing } from 'react-native-reanimated';
 import { useAuth } from '../../context/AuthContext';
-import { UI_TRANSLATIONS } from '../../constants/translations';
 import MascotAssistant from '../../components/MascotAssistant';
 import { Colors, Fonts, Radius, Shadow } from '../../components/KidsTheme';
-
-const API_URL = 'https://nri-language-learning.onrender.com/api';
+import { apiFetch } from '../../utils/api';
 
 const avatars: Record<string, any> = {
   tiger: require('../../assets/avatars/tiger.png'),
@@ -30,7 +29,7 @@ const BUBBLE_GRADIENTS: [string, string][] = [
 ];
 const BUBBLE_BORDERS = [Colors.sky, Colors.purple, Colors.green, Colors.yellow, Colors.pink, Colors.orange];
 
-type Message = { _id: string; text: string; authorName: string; authorAvatar: string; timestamp: string; };
+type Message = { _id: string; text: string; authorId?: string; authorName: string; authorAvatar: string; timestamp: string; };
 
 function FloatingEmoji({ emoji, top, left, right, delay = 0 }: any) {
   const ty = useSharedValue(0);
@@ -43,49 +42,72 @@ function FloatingEmoji({ emoji, top, left, right, delay = 0 }: any) {
 
 export default function CommunityScreen() {
   const { user } = useAuth();
-  const lang = user?.learningLanguage || 'tamil';
-  const t = UI_TRANSLATIONS[lang] || UI_TRANSLATIONS['tamil'];
 
   const [stats, setStats] = useState({ totalUsers: 0, totalXP: 0 });
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
   const [isPosting, setIsPosting] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [postError, setPostError] = useState<string | null>(null);
+  const [reportedIds, setReportedIds] = useState<Record<string, boolean>>({});
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
-      const [statsRes, msgsRes] = await Promise.all([fetch(`${API_URL}/community`), fetch(`${API_URL}/messages`)]);
-      const statsData = await statsRes.json();
-      const msgsData = await msgsRes.json();
-      if (statsData.error) setStats({ totalUsers: 142, totalXP: 45200 }); else setStats(statsData);
-      if (msgsData.error) {
-        const mock = [
-          { _id: 'm1', text: t.communityMockMessage || 'Excited to learn here! 🎉', authorName: 'Sarah', authorAvatar: 'panda', timestamp: new Date().toISOString() },
-          { _id: 'm2', text: 'Does anyone want to practice speaking later? 🎤', authorName: 'Rahul', authorAvatar: 'lion', timestamp: new Date(Date.now() - 3600000).toISOString() },
-          { _id: 'm3', text: 'The games are SO fun! Love this app 😍', authorName: 'Emily', authorAvatar: 'giraffe', timestamp: new Date(Date.now() - 7200000).toISOString() },
-        ];
-        if (user) mock.unshift({ _id: 'm0', text: `Hi I'm ${user.name}! Just joined! 👋`, authorName: user.name, authorAvatar: user.avatar || 'tiger', timestamp: new Date().toISOString() });
-        setMessages(mock);
-      } else {
-        setMessages(Array.isArray(msgsData) ? msgsData : []);
-      }
-    } catch { }
-  };
+      setLoadError(null);
+      const [statsData, msgsData] = await Promise.all([
+        apiFetch<{ totalUsers: number; totalXP: number }>('/community', {}, 12_000),
+        apiFetch<Message[]>('/messages', {}, 12_000),
+      ]);
+      setStats(statsData);
+      setMessages(Array.isArray(msgsData) ? msgsData : []);
+    } catch (err: any) {
+      setLoadError(err?.message || 'Unable to connect to Friend Zone right now.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-  useEffect(() => { fetchData(); const i = setInterval(fetchData, 10000); return () => clearInterval(i); }, [user]);
+  useFocusEffect(
+    useCallback(() => {
+      fetchData();
+      const i = setInterval(fetchData, 15_000);
+      return () => clearInterval(i);
+    }, [fetchData])
+  );
 
   const handlePost = async () => {
-    if (!inputText.trim() || !user) return;
+    const trimmed = inputText.trim();
+    if (!trimmed || !user) return;
+    setPostError(null);
     setIsPosting(true);
     try {
-      const res = await fetch(`${API_URL}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: inputText.trim(), authorName: user.name, authorAvatar: user.avatar || 'tiger' }) });
-      const newMsg = await res.json();
-      if (newMsg && !newMsg.error) setMessages([newMsg, ...(Array.isArray(messages) ? messages : [])]);
-      else {
-        const fallback = { _id: Math.random().toString(), text: inputText.trim(), authorName: user.name, authorAvatar: user.avatar || 'tiger', timestamp: new Date().toISOString() };
-        setMessages([fallback, ...(Array.isArray(messages) ? messages : [])]);
-      }
+      const newMsg = await apiFetch<Message>('/messages', {
+        method: 'POST',
+        body: JSON.stringify({ text: trimmed }),
+      });
+      setMessages((prev) => [newMsg, ...prev]);
       setInputText('');
-    } catch { } finally { setIsPosting(false); }
+    } catch (err: any) {
+      setPostError(err?.message || 'Could not send message. Please try again.');
+    } finally {
+      setIsPosting(false);
+    }
+  };
+
+  const handleReport = async (msgId: string) => {
+    if (!user || reportedIds[msgId]) return;
+    try {
+      const res = await apiFetch<{ reported: boolean; hidden: boolean }>(`/messages/${msgId}/report`, {
+        method: 'POST',
+      });
+      setReportedIds((prev) => ({ ...prev, [msgId]: true }));
+      if (res.hidden) {
+        setMessages((prev) => prev.filter((m) => m._id !== msgId));
+      }
+    } catch (err: any) {
+      setPostError(err?.message || 'Could not report message.');
+    }
   };
 
   const getAvatar = (key: string) => avatars[key] || avatars.tiger;
@@ -138,15 +160,34 @@ export default function CommunityScreen() {
         {/* Chat Board */}
         <Animated.View entering={FadeInUp.delay(260).springify()}>
           <Text style={styles.sectionTitle}>💬 Live Chat Board</Text>
+          <Text style={{ fontFamily: Fonts.bodyReg, fontSize: 12, color: Colors.textMid, marginBottom: 10 }}>
+            🛡️ Kid-safe space: no links, emails, or phone numbers allowed.
+          </Text>
           <View style={styles.boardCard}>
-            {messages.length === 0 ? (
+            {isLoading ? (
+              <View style={{ alignItems: 'center', padding: 30, gap: 10 }}>
+                <ActivityIndicator size="large" color={Colors.sky} />
+                <Text style={styles.emptyText}>Loading Friend Zone...</Text>
+              </View>
+            ) : loadError ? (
+              <View style={{ alignItems: 'center', padding: 30, gap: 12 }}>
+                <Text style={{ fontSize: 40 }}>📡</Text>
+                <Text style={[styles.emptyText, { textAlign: 'center' }]}>{loadError}</Text>
+                <Pressable
+                  onPress={fetchData}
+                  style={{ backgroundColor: Colors.sky, paddingHorizontal: 24, paddingVertical: 10, borderRadius: Radius.pill }}
+                >
+                  <Text style={{ fontFamily: Fonts.body, color: '#FFFFFF' }}>Retry</Text>
+                </Pressable>
+              </View>
+            ) : messages.length === 0 ? (
               <View style={{ alignItems: 'center', padding: 30 }}>
                 <Text style={{ fontSize: 48 }}>👋</Text>
                 <Text style={styles.emptyText}>Be the first to say hello!</Text>
               </View>
             ) : (
               messages.map((msg, index) => {
-                const isMe = user && user.name === msg.authorName;
+                const isMe = Boolean(user && msg.authorId && user.id === msg.authorId);
                 const grad = BUBBLE_GRADIENTS[index % BUBBLE_GRADIENTS.length];
                 const borderColor = BUBBLE_BORDERS[index % BUBBLE_BORDERS.length];
                 return (
@@ -162,9 +203,23 @@ export default function CommunityScreen() {
                         <Text style={[styles.msgAuthor, isMe && { color: Colors.purple }]}>
                           {msg.authorName || 'Friend'}{isMe ? ' (You) 👋' : ''}
                         </Text>
-                        <Text style={styles.msgTime}>
-                          {msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          <Text style={styles.msgTime}>
+                            {msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                          </Text>
+                          {!isMe && user && msg._id && (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel="Report message"
+                              onPress={() => handleReport(msg._id)}
+                              disabled={Boolean(reportedIds[msg._id])}
+                            >
+                              <Text style={{ fontSize: 12, color: reportedIds[msg._id] ? Colors.textLight : Colors.red }}>
+                                {reportedIds[msg._id] ? 'Reported' : 'Report'}
+                              </Text>
+                            </Pressable>
+                          )}
+                        </View>
                       </View>
                       <Text style={styles.msgText}>{msg.text}</Text>
                     </View>
@@ -180,7 +235,15 @@ export default function CommunityScreen() {
 
       {/* Input area */}
       {user && (
-        <View style={styles.inputArea}>
+        <View>
+          {postError ? (
+            <View style={{ backgroundColor: Colors.redLight, paddingHorizontal: 16, paddingVertical: 8 }}>
+              <Text style={{ fontFamily: Fonts.bodySemi, fontSize: 13, color: Colors.red, textAlign: 'center' }}>
+                {postError}
+              </Text>
+            </View>
+          ) : null}
+          <View style={styles.inputArea}>
           <Image source={getAvatar(user.avatar || 'tiger')} style={styles.inputAvatar} />
           <TextInput
             style={styles.input}
@@ -201,6 +264,7 @@ export default function CommunityScreen() {
               <Text style={{ fontSize: 22 }}>✈️</Text>
             </LinearGradient>
           </Pressable>
+          </View>
         </View>
       )}
 

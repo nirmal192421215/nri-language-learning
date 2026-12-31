@@ -104,7 +104,7 @@ export default function ChatUI({ skill, title }: { skill: string, title: string 
           <Animated.View entering={FadeInUp.springify()} style={[styles.card, { borderWidth: 2, borderColor: '#F59E0B' }]}>
             <Text style={{ fontSize: 60 }}>🎉</Text>
             <Text style={styles.titleText}>Level Up!</Text>
-            <Text style={{ fontSize: 16, color: '#4B5563', textAlign: 'center', marginVertical: 10 }}>All 4 modules complete! Welcome to <Text style={{ fontWeight: 'bold', color: '#10B981' }}>{newTier}</Text>!</Text>
+            <Text style={{ fontSize: 16, color: '#4B5563', textAlign: 'center', marginVertical: 10 }}>All 6 islands complete! Welcome to <Text style={{ fontWeight: 'bold', color: '#10B981' }}>{newTier}</Text>!</Text>
             <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#F59E0B', marginBottom: 30 }}>+{xpGained} XP (Leaderboard)</Text>
             <Pressable style={[styles.button, { backgroundColor: '#F59E0B' }]} onPress={() => router.replace('/(tabs)')}>
               <Text style={styles.buttonText}>Start {newTier} Phase 🚀</Text>

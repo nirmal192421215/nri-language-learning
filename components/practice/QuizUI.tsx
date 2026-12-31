@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { QUIZ_POOLS } from '../../constants/translations';
+import { getTierFromLevel } from '../../constants/learning';
 import ConfettiCannon from 'react-native-confetti-cannon';
 
 export default function QuizUI({ skill, title }: { skill: string, title: string }) {
@@ -27,10 +28,8 @@ export default function QuizUI({ skill, title }: { skill: string, title: string 
       try {
         if (!user) return;
 
-        // Determine tier
-        let tier = 'Beginner';
-        if (user.level?.includes('Pro') || (user.xp || 0) >= 1000) tier = 'Pro';
-        else if (user.level?.includes('Intermediate') || (user.xp || 0) >= 300) tier = 'Intermediate';
+        // Determine tier strictly from user.level so UI matches dashboard & router
+        const tier = getTierFromLevel(user.level);
 
         if (skill === 'mini-quiz' && tier === 'Beginner') {
           // Beginner: use local 50-question pool
@@ -113,7 +112,13 @@ export default function QuizUI({ skill, title }: { skill: string, title: string 
   };
 
   if (isLoading) return <ActivityIndicator size="large" color="#059669" style={{ marginTop: 100 }} />;
-  if (error || questions.length === 0) return <Text style={{ color: 'red', marginTop: 100, textAlign: 'center' }}>{error}</Text>;
+  if (error || questions.length === 0) {
+    return (
+      <Text style={{ color: '#DC2626', marginTop: 100, textAlign: 'center', paddingHorizontal: 20 }}>
+        {error || 'No questions are available right now. Please try again.'}
+      </Text>
+    );
+  }
 
   if (isFinished) {
     const xpGained = score * 10;
@@ -127,7 +132,7 @@ export default function QuizUI({ skill, title }: { skill: string, title: string 
           <Animated.View entering={FadeInDown.springify()} style={[styles.card, { borderWidth: 2, borderColor: '#F59E0B' }]}>
             <Text style={{ fontSize: 60, marginBottom: 4 }}>🎉</Text>
             <Text style={styles.questionText}>Level Up!</Text>
-            <Text style={{ fontSize: 16, color: '#4B5563', textAlign: 'center', marginVertical: 10 }}>All 4 modules complete! Welcome to <Text style={{ fontWeight: 'bold', color: '#10B981' }}>{newTier}</Text>!</Text>
+            <Text style={{ fontSize: 16, color: '#4B5563', textAlign: 'center', marginVertical: 10 }}>All 6 islands complete! Welcome to <Text style={{ fontWeight: 'bold', color: '#10B981' }}>{newTier}</Text>!</Text>
             <Text style={{ fontSize: 18, color: '#4B5563', marginBottom: 6 }}>Score: {score}/{questions.length} ({percentage.toFixed(0)}%)</Text>
             <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#F59E0B', marginBottom: 30 }}>+{xpGained} XP</Text>
             <Pressable style={[styles.nextButton, { backgroundColor: '#F59E0B' }]} onPress={handleContinue}>
