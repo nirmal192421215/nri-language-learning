@@ -3,6 +3,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeInUp, FadeInRight, useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Colors, Fonts, Radius, Shadow } from '../components/KidsTheme';
+import { MASCOT_IMAGES } from '../constants/mascot';
 
 const LEVELS = [
   { id: 'beginner', title: 'Beginner', subtitle: 'Start from the basics', score: 0, emoji: '🌱', gradient: ['#A7F3D0', '#10B981'] as [string,string] },
@@ -59,7 +60,7 @@ export default function LevelSelectionScreen() {
             <View style={styles.mascotSpeech}>
               <Text style={styles.mascotSpeechText}>What's your current level?</Text>
             </View>
-            <Image source={require('../assets/images/monkey_mascot.png')} style={{ width: 80, height: 80, borderRadius: 40 }} />
+            <Image source={MASCOT_IMAGES.reading} style={{ width: 92, height: 92, borderRadius: 46, borderWidth: 3, borderColor: '#FDE047' }} />
           </View>
           <Text style={styles.title}>Choose Your Path</Text>
           <Text style={styles.subtitle}>Select your starting point to get a personalized roadmap!</Text>

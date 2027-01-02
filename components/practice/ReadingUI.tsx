@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F9FAFB', padding: 20 },
   loadingText: { marginTop: 20, fontSize: 16, color: '#64748B', fontFamily: Fonts.bodySemi },
   container: { flex: 1, backgroundColor: '#F9FAFB' },
-  scrollContent: { padding: 20, paddingBottom: 60 },
+  scrollContent: { padding: 20, paddingBottom: 60, width: '100%', maxWidth: 780, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 30 },
   backBtn: { padding: 8, backgroundColor: '#F1F5F9', borderRadius: 20 },
   headerTitle: { fontSize: 18, fontFamily: Fonts.heading, color: '#1E293B', textAlign: 'center' },

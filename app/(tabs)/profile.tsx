@@ -9,6 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useAuth } from '../../context/AuthContext';
 import { Colors, Fonts, Radius, Shadow } from '../../components/KidsTheme';
+import { MASCOT_IMAGES } from '../../constants/mascot';
 import {
   SUPPORTED_LANGUAGES,
   TOTAL_LEARNING_MODULES,
@@ -20,7 +21,7 @@ import {
 const avatars: Record<string, any> = {
   tiger: require('../../assets/avatars/tiger.png'),
   panda: require('../../assets/avatars/panda.png'),
-  monkey: require('../../assets/avatars/monkey.png'),
+  monkey: MASCOT_IMAGES.wave,
   elephant: require('../../assets/avatars/elephant.png'),
   lion: require('../../assets/avatars/lion.png'),
   koala: require('../../assets/avatars/koala.png'),
@@ -304,7 +305,7 @@ export default function ProfileScreen() {
           </>
         )}
 
-        <View style={{ height: 120 }} />
+        <View style={{ height: 140 }} />
       </ScrollView>
 
 
@@ -314,7 +315,7 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
+  content: { padding: 20, paddingTop: 56, paddingBottom: 40, width: '100%', maxWidth: 820, alignSelf: 'center' },
 
   heroCard: {
     borderRadius: Radius.xl,

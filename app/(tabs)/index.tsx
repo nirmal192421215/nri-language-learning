@@ -16,6 +16,7 @@ import {
 } from '../../constants/learning';
 import { useState, useEffect } from 'react';
 import { Colors, Fonts, Radius, Shadow } from '../../components/KidsTheme';
+import { MASCOT_IMAGES } from '../../constants/mascot';
 import MascotAssistant from '../../components/MascotAssistant';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -69,14 +70,15 @@ function IslandCard({ module, isDone, onPress, index }: any) {
   const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }, { translateY: ty.value }] }));
 
   return (
-    <Animated.View entering={FadeInRight.delay(150 + index * 120).springify()} style={animStyle}>
-      <AnimatedPressable
-        style={[styles.islandCard, isDone && styles.islandCardDone,
-          { borderColor: isDone ? Colors.green : module.borderColor }]}
-        onPressIn={() => { scale.value = withSpring(0.95, { damping: 10 }); }}
-        onPressOut={() => { scale.value = withSpring(1, { damping: 10 }); }}
-        onPress={onPress}
-      >
+    <Animated.View entering={FadeInRight.delay(150 + index * 120).springify()}>
+      <Animated.View style={animStyle}>
+        <AnimatedPressable
+          style={[styles.islandCard, isDone && styles.islandCardDone,
+            { borderColor: isDone ? Colors.green : module.borderColor }]}
+          onPressIn={() => { scale.value = withSpring(0.95, { damping: 10 }); }}
+          onPressOut={() => { scale.value = withSpring(1, { damping: 10 }); }}
+          onPress={onPress}
+        >
         <LinearGradient colors={isDone ? ['#D1FAE5', '#A7F3D0'] : module.gradient}
           style={[StyleSheet.absoluteFill, { borderRadius: Radius.xl }]} />
 
@@ -103,8 +105,9 @@ function IslandCard({ module, isDone, onPress, index }: any) {
           <View style={[styles.islandPlayBtn, isDone ? { backgroundColor: Colors.green } : { backgroundColor: module.btnColor }]}>
             <Text style={styles.islandPlayText}>{isDone ? 'Redo' : 'Go! →'}</Text>
           </View>
-        </View>
-      </AnimatedPressable>
+          </View>
+        </AnimatedPressable>
+      </Animated.View>
     </Animated.View>
   );
 }
@@ -138,7 +141,7 @@ export default function DashboardScreen() {
   if (isLoading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: Colors.bg }}>
-        <Image source={require('../../assets/images/monkey_mascot.png')} style={{ width: 100, height: 100, borderRadius: 50 }} />
+        <Image source={MASCOT_IMAGES.wave} style={{ width: 108, height: 108, borderRadius: 54, borderWidth: 4, borderColor: '#FDE047' }} />
         <ActivityIndicator size="large" color={Colors.green} style={{ marginTop: 16 }} />
         <Text style={{ fontFamily: Fonts.body, color: Colors.textMid, marginTop: 12, fontSize: 16 }}>Loading your world... 🌍</Text>
       </View>
@@ -254,7 +257,7 @@ export default function DashboardScreen() {
           {ISLAND_CONFIGS.map((mod, i) => {
             const isDone = completedModules.includes(mod.moduleId);
             return (
-              <View key={mod.moduleId} style={isDesktop ? { width: '47%' } : {}}>
+              <View key={mod.moduleId} style={isDesktop ? { flexBasis: '47%', flexGrow: 1, minWidth: 280 } : {}}>
                 <IslandCard module={mod} isDone={isDone} index={i}
                   onPress={() => router.push(mod.route as any)} />
               </View>
@@ -281,7 +284,7 @@ export default function DashboardScreen() {
           </Animated.View>
         )}
 
-        <View style={{ height: 120 }} />
+        <View style={{ height: 140 }} />
       </ScrollView>
 
       <MascotAssistant message="Let's crush today's lesson! 💪" />

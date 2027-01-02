@@ -179,7 +179,7 @@ export default function QuizUI({ skill, title }: { skill: string, title: string 
   const progress = ((currentIndex) / questions.length) * 100;
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, width: '100%', maxWidth: 780, alignSelf: 'center' }}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()}>
           <Text style={{ fontSize: 24 }}>✕</Text>
@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
   optionSelected: { borderColor: '#10B981', backgroundColor: '#ECFDF5' },
   optionText: { fontSize: 18, color: '#4B5563', fontWeight: '500' },
   optionTextSelected: { color: '#065F46', fontWeight: 'bold' },
-  footer: { position: 'absolute', bottom: 0, left: -20, right: -20, padding: 20, paddingBottom: 40, backgroundColor: 'white', borderTopWidth: 1, borderColor: '#F3F4F6' },
+  footer: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: 20, paddingBottom: 32, backgroundColor: 'white', borderTopWidth: 1, borderColor: '#F3F4F6', borderRadius: 20 },
   nextButton: { backgroundColor: '#10B981', padding: 18, borderRadius: 16, alignItems: 'center' },
   nextButtonDisabled: { backgroundColor: '#9CA3AF' },
   nextText: { color: 'white', fontSize: 18, fontWeight: 'bold' }

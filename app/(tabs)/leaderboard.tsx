@@ -6,12 +6,13 @@ import Animated, { FadeInUp, FadeInLeft, FadeInDown, useSharedValue, useAnimated
 import { useAuth } from '../../context/AuthContext';
 import MascotAssistant from '../../components/MascotAssistant';
 import { Colors, Fonts, Radius, Shadow } from '../../components/KidsTheme';
+import { MASCOT_IMAGES } from '../../constants/mascot';
 import { apiFetch } from '../../utils/api';
 
 const avatars: Record<string, any> = {
   tiger: require('../../assets/avatars/tiger.png'),
   panda: require('../../assets/avatars/panda.png'),
-  monkey: require('../../assets/avatars/monkey.png'),
+  monkey: MASCOT_IMAGES.wave,
   elephant: require('../../assets/avatars/elephant.png'),
   lion: require('../../assets/avatars/lion.png'),
   koala: require('../../assets/avatars/koala.png'),

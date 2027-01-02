@@ -8,11 +8,12 @@ import Animated, {
   withRepeat, withSequence, withTiming, Easing
 } from 'react-native-reanimated';
 import { Colors, Fonts, Radius, Shadow } from '../KidsTheme';
+import { MASCOT_IMAGES } from '../../constants/mascot';
 
 const avatars: Record<string, any> = {
   tiger: require('../../assets/avatars/tiger.png'),
   panda: require('../../assets/avatars/panda.png'),
-  monkey: require('../../assets/avatars/monkey.png'),
+  monkey: MASCOT_IMAGES.wave,
   elephant: require('../../assets/avatars/elephant.png'),
   lion: require('../../assets/avatars/lion.png'),
   koala: require('../../assets/avatars/koala.png'),
@@ -96,7 +97,7 @@ export default function Sidebar() {
       {/* Brand + Mascot */}
       <View style={styles.brandRow}>
         <Animated.View style={[styles.mascotCircle, monkeyStyle]}>
-          <Image source={require('../../assets/images/monkey_mascot.png')} style={{ width: '100%', height: '100%', borderRadius: 26 }} />
+          <Image source={MASCOT_IMAGES.wave} style={{ width: '100%', height: '100%', borderRadius: 26 }} />
         </Animated.View>
         <View>
           <Text style={styles.brandName}>NRI Kids!</Text>

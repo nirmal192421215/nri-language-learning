@@ -6,12 +6,13 @@ import Animated, { FadeInUp, FadeInRight, FadeInLeft, useSharedValue, useAnimate
 import { useAuth } from '../../context/AuthContext';
 import MascotAssistant from '../../components/MascotAssistant';
 import { Colors, Fonts, Radius, Shadow } from '../../components/KidsTheme';
+import { MASCOT_IMAGES } from '../../constants/mascot';
 import { apiFetch } from '../../utils/api';
 
 const avatars: Record<string, any> = {
   tiger: require('../../assets/avatars/tiger.png'),
   panda: require('../../assets/avatars/panda.png'),
-  monkey: require('../../assets/avatars/monkey.png'),
+  monkey: MASCOT_IMAGES.wave,
   elephant: require('../../assets/avatars/elephant.png'),
   lion: require('../../assets/avatars/lion.png'),
   koala: require('../../assets/avatars/koala.png'),
@@ -51,6 +52,11 @@ export default function CommunityScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [postError, setPostError] = useState<string | null>(null);
   const [reportedIds, setReportedIds] = useState<Record<string, boolean>>({});
+  const [hasMounted, setHasMounted] = useState(false);
+
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
 
   const fetchData = useCallback(async () => {
     try {
@@ -205,7 +211,7 @@ export default function CommunityScreen() {
                         </Text>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                           <Text style={styles.msgTime}>
-                            {msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                            {hasMounted && msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
                           </Text>
                           {!isMe && user && msg._id && (
                             <Pressable
@@ -230,7 +236,7 @@ export default function CommunityScreen() {
           </View>
         </Animated.View>
 
-        <View style={{ height: 120 }} />
+        <View style={{ height: 150 }} />
       </ScrollView>
 
       {/* Input area */}
@@ -268,14 +274,14 @@ export default function CommunityScreen() {
         </View>
       )}
 
-      <MascotAssistant message="Say hi to your friends! 👋" bottomOffset={100} />
+      <MascotAssistant message="Say hi to your friends! 👋" bottomOffset={96} />
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
+  content: { padding: 20, paddingTop: 56, paddingBottom: 40, width: '100%', maxWidth: 820, alignSelf: 'center' },
   header: { marginBottom: 20 },
   title: { fontFamily: Fonts.heading, fontSize: 34, color: Colors.textDark },
   subtitle: { fontFamily: Fonts.bodyReg, fontSize: 15, color: Colors.textMid, marginTop: 4 },

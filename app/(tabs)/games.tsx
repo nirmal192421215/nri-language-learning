@@ -201,9 +201,9 @@ export default function GamesHubScreen() {
         </Animated.View>
 
         {/* Game cards */}
-        <View style={[styles.grid, isDesktop && { flexDirection: 'row', flexWrap: 'wrap' }]}>
+        <View style={[styles.grid, isDesktop && { flexDirection: 'row', flexWrap: 'wrap', gap: 20 }]}>
           {games.map((game, index) => (
-            <View key={game.id} style={isDesktop ? { width: '48%' } : {}}>
+            <View key={game.id} style={isDesktop ? { flexBasis: '47%', flexGrow: 1, minWidth: 280 } : {}}>
               <GameCard game={game} index={index} />
             </View>
           ))}
@@ -217,7 +217,7 @@ export default function GamesHubScreen() {
           </View>
         </Animated.View>
 
-        <View style={{ height: 120 }} />
+        <View style={{ height: 150 }} />
       </ScrollView>
 
       <MascotAssistant message="Pick a game and earn XP! 🎮" />
@@ -227,7 +227,7 @@ export default function GamesHubScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
+  content: { padding: 20, paddingTop: 56, paddingBottom: 40, width: '100%', maxWidth: 1020, alignSelf: 'center' },
 
   header: { marginBottom: 20 },
   headerTitle: { fontFamily: Fonts.heading, fontSize: 36, color: Colors.textDark },

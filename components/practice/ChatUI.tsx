@@ -18,6 +18,7 @@ import { speakText } from '../../utils/speech';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from 'expo-router';
 import { Colors, Fonts, Radius } from '../KidsTheme';
+import { MASCOT_IMAGES, MASCOT_NAME } from '../../constants/mascot';
 
 type Message = { id: string; text: string; sender: 'user' | 'tutor'; isError?: boolean };
 
@@ -196,12 +197,15 @@ export default function ChatUI({ skill, title }: { skill: string; title: string 
 
           <View style={styles.tutorMeta}>
             <View style={styles.tutorAvatarWrap}>
-              <Image source={require('../../assets/images/monkey_mascot.png')} style={styles.tutorAvatar} />
+              <Image
+                source={isTyping ? MASCOT_IMAGES.thinking : MASCOT_IMAGES.wave}
+                style={styles.tutorAvatar}
+              />
               <View style={styles.onlineDot} />
             </View>
             <View>
               <Text style={styles.headerTitle}>{title}</Text>
-              <Text style={styles.headerSub}>AI {langLabel} Tutor · Kid-safe</Text>
+              <Text style={styles.headerSub}>{MASCOT_NAME} · AI {langLabel} Tutor · Kid-safe</Text>
             </View>
           </View>
 

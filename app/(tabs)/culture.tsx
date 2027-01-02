@@ -162,7 +162,7 @@ export default function CultureScreen() {
           </View>
         </View>
 
-        <View style={{ height: 120 }} />
+        <View style={{ height: 150 }} />
       </ScrollView>
       <MascotAssistant message="Discover your heritage! 🌺" />
     </View>
@@ -171,7 +171,7 @@ export default function CultureScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
+  content: { padding: 20, paddingTop: 56, paddingBottom: 40, width: '100%', maxWidth: 1020, alignSelf: 'center' },
   pageTitle: { fontFamily: Fonts.heading, fontSize: 34, color: Colors.textDark, marginBottom: 6 },
   pageSubtitle: { fontFamily: Fonts.bodyReg, fontSize: 15, color: Colors.textMid, marginBottom: 24 },
 
@@ -220,7 +220,7 @@ const styles = StyleSheet.create({
   vocabText: { fontFamily: Fonts.body, fontSize: 15 },
 
   artsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  artCard: { width: '47%', padding: 18, borderRadius: Radius.lg, alignItems: 'center', borderWidth: 2, ...(Platform.OS === 'web' ? { boxShadow: '0px 4px 12px rgba(0,0,0,0.05)' } : { ...Shadow.soft }) },
+  artCard: { flexBasis: '47%', flexGrow: 1, minWidth: 220, padding: 18, borderRadius: Radius.lg, alignItems: 'center', borderWidth: 2, ...(Platform.OS === 'web' ? { boxShadow: '0px 4px 12px rgba(0,0,0,0.05)' } : { ...Shadow.soft }) },
   artIconRing: { width: 64, height: 64, borderRadius: 32, justifyContent: 'center', alignItems: 'center', marginBottom: 10, borderWidth: 2.5 },
   artIcon: { fontSize: 30 },
   artTitle: { fontFamily: Fonts.body, fontSize: 15, color: Colors.textDark, textAlign: 'center', marginBottom: 4 },

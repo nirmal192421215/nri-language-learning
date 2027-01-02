@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../context/AuthContext';
 import { useEffect } from 'react';
 import { Colors, Fonts, Radius, Shadow } from '../components/KidsTheme';
+import { MASCOT_IMAGES } from '../constants/mascot';
 
 const LANGUAGES = [
   { id: 'tamil',     name: 'Tamil',     native: 'தமிழ்',    emoji: '🌺', gradient: ['#22C55E', '#16A34A'] as [string,string] },
@@ -91,7 +92,7 @@ export default function LanguageSelectionScreen() {
             <View style={styles.mascotSpeech}>
               <Text style={styles.mascotSpeechText}>Pick your language! 🎯</Text>
             </View>
-            <Image source={require('../assets/images/monkey_mascot.png')} style={{ width: 80, height: 80, borderRadius: 40 }} />
+            <Image source={MASCOT_IMAGES.reading} style={{ width: 92, height: 92, borderRadius: 46, borderWidth: 3, borderColor: '#FDE047' }} />
           </View>
           <Text style={styles.title}>Which language{'\n'}do you want to learn?</Text>
           <Text style={styles.subtitle}>Choose your heritage language to get started!</Text>

@@ -129,7 +129,7 @@ export default function SentenceBuilder({ skill, title }: { skill: string, title
   const currentQ = questions[currentIndex];
 
   return (
-    <Animated.View key={currentIndex} entering={SlideInRight.springify()} style={{ flex: 1 }}>
+    <Animated.View key={currentIndex} entering={SlideInRight.springify()} style={{ flex: 1, width: '100%', maxWidth: 780, alignSelf: 'center' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 20 }}>
         <Pressable onPress={() => router.back()} style={{ marginRight: 15 }}>
           <Text style={{ fontSize: 24, color: '#065F46' }}>✕</Text>
