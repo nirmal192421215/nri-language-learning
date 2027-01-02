@@ -1,4 +1,4 @@
-// Server-side Gemini AI proxy with dynamic live model discovery (never rots on 404s)
+// Server-side Gemini AI proxy with live model discovery + winning-model caching
 // Keeps GEMINI_API_KEY completely off client bundles.
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
@@ -9,6 +9,24 @@ const router = express.Router();
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 const MODEL_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const PER_MODEL_TIMEOUT_MS = 7_500;
+const TOTAL_BUDGET_MS = 22_000; // comfortably below client's 30s timeout
+
+const PREFERRED_FAST_CHAT = [
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-flash-lite-latest',
+  'gemini-flash-latest',
+];
+const PREFERRED_FAST_JSON = [
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-2.5-flash',
+  'gemini-flash-latest',
+];
+
 const EXCLUDED_NAME_PARTS = [
   'embedding',
   'imagen',
@@ -24,10 +42,13 @@ const EXCLUDED_NAME_PARTS = [
   'learnlm',
   'image',
   'thinking',
+  'nano-banana',
+  'customtools',
 ];
 
 let cachedModels = null;
 let cachedModelsAt = 0;
+let lastWorkingModel = { chat: null, json: null };
 
 const aiRateLimit = createRateLimiter({
   windowMs: 60_000,
@@ -35,65 +56,71 @@ const aiRateLimit = createRateLimiter({
   message: 'AI tutor needs a short breather! Please try again in a minute.',
 });
 
-function scoreModel(name, preferLite) {
-  const lower = name.toLowerCase();
-  const verMatch = lower.match(/gemini-(\d+(?:\.\d+)?)/);
-  const version = verMatch ? parseFloat(verMatch[1]) : 1;
-  const isFlash = lower.includes('flash');
-  const isLite = lower.includes('lite');
-  const isPreview = lower.includes('preview') || lower.includes('exp');
-  const isLatestAlias = lower.endsWith('-latest');
+async function discoverAvailableModels(apiKey) {
+  const now = Date.now();
+  if (cachedModels && now - cachedModelsAt < MODEL_CACHE_TTL_MS) {
+    return cachedModels;
+  }
 
-  let score = version * 100;
-  if (isFlash) score += 50;
-  if (preferLite && isLite) score += 35;
-  if (!preferLite && isFlash && !isLite) score += 30;
-  if (!isPreview) score += 15;
-  if (isLatestAlias) score -= 20; // prefer concrete versions over overloaded aliases
-  return score;
+  try {
+    const res = await fetch(`${GEMINI_BASE}/models?key=${encodeURIComponent(apiKey)}`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const discovered = (Array.isArray(data?.models) ? data.models : [])
+        .filter(
+          (m) =>
+            Array.isArray(m?.supportedGenerationMethods) &&
+            m.supportedGenerationMethods.includes('generateContent')
+        )
+        .map((m) => String(m.name || '').replace(/^models\//, ''))
+        .filter(
+          (n) =>
+            n.startsWith('gemini-') &&
+            !EXCLUDED_NAME_PARTS.some((bad) => n.toLowerCase().includes(bad))
+        );
+
+      if (discovered.length > 0) {
+        cachedModels = Array.from(new Set(discovered));
+        cachedModelsAt = now;
+        console.log('AI discovered models count:', cachedModels.length);
+        return cachedModels;
+      }
+    }
+  } catch (err) {
+    console.warn('AI model discovery error:', err.message);
+  }
+
+  return [];
 }
 
-async function discoverAvailableModels(apiKey, preferLite = false) {
-  const now = Date.now();
-  let names = cachedModels && now - cachedModelsAt < MODEL_CACHE_TTL_MS ? cachedModels : null;
+function buildCandidateList(discovered, preferLite) {
+  const kind = preferLite ? 'json' : 'chat';
+  const preferred = preferLite ? PREFERRED_FAST_JSON : PREFERRED_FAST_CHAT;
+  const discoveredSet = new Set(discovered);
+  const candidates = [];
 
-  if (!names) {
-    try {
-      const res = await fetch(`${GEMINI_BASE}/models?key=${encodeURIComponent(apiKey)}`, {
-        signal: AbortSignal.timeout(8000),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const discovered = (Array.isArray(data?.models) ? data.models : [])
-          .filter((m) => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-          .map((m) => String(m.name || '').replace(/^models\//, ''))
-          .filter((n) => n.startsWith('gemini-') && !EXCLUDED_NAME_PARTS.some((bad) => n.toLowerCase().includes(bad)));
+  if (lastWorkingModel[kind]) candidates.push(lastWorkingModel[kind]);
 
-        if (discovered.length > 0) {
-          names = Array.from(new Set(discovered));
-          cachedModels = names;
-          cachedModelsAt = now;
-          console.log('AI discovered models:', names.slice(0, 12).join(', '));
-        }
-      } else {
-        console.warn(`AI model list returned ${res.status}`);
-      }
-    } catch (err) {
-      console.warn('AI model discovery error:', err.message);
+  // Prioritize known fast GA flash-lite/flash models present in discovered list
+  for (const name of preferred) {
+    if (discoveredSet.size === 0 || discoveredSet.has(name)) {
+      candidates.push(name);
     }
   }
 
-  const fallbackAliases = preferLite
-    ? ['gemini-flash-lite-latest', 'gemini-flash-latest']
-    : ['gemini-flash-latest', 'gemini-flash-lite-latest'];
+  // Fallback to remaining discovered flash models if needed
+  for (const name of discovered) {
+    if (name.includes('flash') && !name.includes('preview')) {
+      candidates.push(name);
+    }
+  }
 
-  if (!names || names.length === 0) return fallbackAliases;
-
-  const sorted = [...names].sort((a, b) => scoreModel(b, preferLite) - scoreModel(a, preferLite));
-  return Array.from(new Set([...sorted.slice(0, 5), ...fallbackAliases]));
+  return Array.from(new Set(candidates)).slice(0, 5);
 }
 
-async function callSingleModel({ apiKey, model, prompt, json, timeoutMs = 15_000 }) {
+async function callSingleModel({ apiKey, model, prompt, json, timeoutMs }) {
   const body = {
     contents: [{ parts: [{ text: prompt }] }],
     ...(json ? { generationConfig: { responseMimeType: 'application/json' } } : {}),
@@ -133,16 +160,30 @@ async function callGemini({ preferLite = false, prompt, json = false }) {
     throw err;
   }
 
-  const models = await discoverAvailableModels(apiKey, preferLite);
+  const kind = preferLite ? 'json' : 'chat';
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
+  const discovered = await discoverAvailableModels(apiKey);
+  const models = buildCandidateList(discovered, preferLite);
+
   let lastErr = null;
   let quotaHits = 0;
 
   for (const model of models) {
+    const remaining = deadline - Date.now();
+    if (remaining < 1500) break;
+    const timeoutMs = Math.min(PER_MODEL_TIMEOUT_MS, remaining);
+
     try {
-      return await callSingleModel({ apiKey, model, prompt, json, timeoutMs: 15_000 });
+      const text = await callSingleModel({ apiKey, model, prompt, json, timeoutMs });
+      if (lastWorkingModel[kind] !== model) {
+        console.log(`AI active ${kind} model: ${model}`);
+        lastWorkingModel[kind] = model;
+      }
+      return text;
     } catch (err) {
       lastErr = err;
       const status = err?.status;
+      if (lastWorkingModel[kind] === model) lastWorkingModel[kind] = null;
       if (status === 429) quotaHits += 1;
       console.warn(`AI fallback: ${model} failed (${status || err.message}), trying next...`);
       if (status === 401 || status === 403) {
@@ -151,14 +192,13 @@ async function callGemini({ preferLite = false, prompt, json = false }) {
         throw keyErr;
       }
       if (status === 404) {
-        // Bust cache on 404 so next call refreshes model list
         cachedModelsAt = 0;
       }
     }
   }
 
   const finalErr = new Error(
-    quotaHits === models.length || lastErr?.status === 429
+    quotaHits > 0 && quotaHits === models.length
       ? 'Free AI limit reached for this minute. Please wait a few seconds and try again!'
       : 'AI tutor is busy right now. Please try again in a few seconds!'
   );
