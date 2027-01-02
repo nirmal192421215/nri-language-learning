@@ -185,7 +185,12 @@ export default function ChatUI({ skill, title }: { skill: string; title: string 
       <View style={styles.shell}>
         {/* Header */}
         <View style={styles.header}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backBtn}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+            style={styles.backBtn}
+          >
             <Text style={styles.backIcon}>✕</Text>
           </Pressable>
 
@@ -269,24 +274,26 @@ export default function ChatUI({ skill, title }: { skill: string; title: string 
         </ScrollView>
 
         {/* Quick prompts */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.promptRow}
-          style={{ flexGrow: 0 }}
-        >
-          {QUICK_PROMPTS.map((chip) => (
-            <Pressable
-              key={chip}
-              accessibilityRole="button"
-              onPress={() => sendMessage(chip)}
-              disabled={isTyping}
-              style={styles.promptChip}
-            >
-              <Text style={styles.promptChipText}>{chip}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
+        <View style={{ width: '100%', backgroundColor: '#F8FAFC', borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.promptRow}
+            style={{ flexGrow: 0, width: '100%' }}
+          >
+            {QUICK_PROMPTS.map((chip) => (
+              <Pressable
+                key={chip}
+                accessibilityRole="button"
+                onPress={() => sendMessage(chip)}
+                disabled={isTyping}
+                style={styles.promptChip}
+              >
+                <Text style={styles.promptChipText}>{chip}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
 
         {/* Input bar */}
         <View style={styles.inputContainer}>
@@ -436,7 +443,7 @@ const styles = StyleSheet.create({
   },
   speakBtnText: { fontSize: 11, fontFamily: Fonts.body, color: '#047857' },
 
-  promptRow: { paddingHorizontal: 14, paddingVertical: 10, gap: 8, backgroundColor: '#F8FAFC', borderTopWidth: 1, borderTopColor: '#F1F5F9' },
+  promptRow: { paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
   promptChip: {
     backgroundColor: '#FFFFFF',
     borderRadius: Radius.pill,

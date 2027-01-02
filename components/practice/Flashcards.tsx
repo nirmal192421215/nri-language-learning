@@ -226,7 +226,12 @@ export default function Flashcards({ skill, title }: { skill: string; title: str
   return (
     <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
       <View style={styles.topRow}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={{ marginRight: 12 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))}
+          style={{ marginRight: 12 }}
+        >
           <Text style={{ fontSize: 24, color: '#065F46' }}>✕</Text>
         </Pressable>
         <View style={{ flex: 1 }}>
