@@ -48,7 +48,7 @@
     "web": "expo start --web",
     "build:web": "expo export --platform web",
     "typecheck": "tsc --noEmit",
-    "test": "node --check server/index.js && node --check server/routes/ai.js && node --test server/tests/*.test.js server/tests/*.test.mjs"
+    "test": "node --check server/index.js && node --check server/routes/ai.js && node --check server/routes/tts.js && node --test server/tests/*.test.js server/tests/*.test.mjs"
   },
   "private": true
 }

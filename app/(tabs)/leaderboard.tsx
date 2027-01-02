@@ -75,64 +75,88 @@ export default function LeaderboardScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Deep space hero header */}
-      <LinearGradient colors={['#1E1B4B', '#312E81', '#6D28D9']} style={[StyleSheet.absoluteFill, { height: 320 }]} />
-      <LinearGradient colors={['#FFF9F0', '#ECFDF5']} style={[StyleSheet.absoluteFill, { top: 280 }]} />
-
-      {/* Floating stars */}
-      <FloatingStar top={30} left={20} delay={0} />
-      <FloatingStar top={50} right={40} delay={300} />
-      <FloatingStar top={100} left={100} delay={600} />
-      <FloatingStar top={60} right={120} delay={200} />
-      <FloatingStar top={140} left={40} delay={500} />
+      <LinearGradient colors={['#FFF9F0', '#ECFDF5']} style={StyleSheet.absoluteFill} />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        {/* Unified Hero + Podium section so white names ALWAYS sit over the deep gradient */}
+        <LinearGradient colors={['#1E1B4B', '#312E81', '#5B21B6']} style={styles.heroWrap}>
+          <FloatingStar top={24} left={24} delay={0} />
+          <FloatingStar top={42} right={36} delay={300} />
+          <FloatingStar top={92} left={120} delay={600} />
+          <FloatingStar top={60} right={140} delay={200} />
 
-        {/* Header */}
-        <Animated.View entering={FadeInDown.springify()} style={styles.header}>
-          <Text style={styles.title}>🏆 Hall of Fame</Text>
-          <Text style={styles.subtitle}>Who will claim the crown? 👑</Text>
-        </Animated.View>
+          <View style={styles.heroInner}>
+            {/* Header */}
+            <Animated.View entering={FadeInDown.springify()} style={styles.header}>
+              <Text style={styles.title}>🏆 Hall of Fame</Text>
+              <Text style={styles.subtitle}>Who will claim the crown? 👑</Text>
+            </Animated.View>
 
-        {/* Podium */}
-        {top3.length > 0 && (
-          <Animated.View entering={FadeInUp.delay(200).springify()} style={styles.podiumArea}>
-            {podiumOrder.map((lb, i) => {
-              if (!lb) return null;
-              const cfg = PODIUM_CONFIG[podiumRankIndex[i]];
-              const isCenter = i === 1; // 1st place is center
-              return (
-                <View key={lb.id || lb._id || `podium-${i}`} style={[styles.podiumSlot, isCenter && { marginBottom: 0 }]}>
-                  {/* Crown */}
-                  <Text style={[styles.podiumCrown, isCenter && { fontSize: 40 }]}>{cfg.crown}</Text>
+            {/* Podium */}
+            {top3.length > 0 && (
+              <Animated.View entering={FadeInUp.delay(150).springify()} style={styles.podiumArea}>
+                {podiumOrder.map((lb, i) => {
+                  if (!lb) return null;
+                  const cfg = PODIUM_CONFIG[podiumRankIndex[i]];
+                  const isCenter = i === 1;
+                  const avatarOuter = cfg.size;
+                  const avatarInner = cfg.size - 10;
+                  return (
+                    <View key={lb.id || lb._id || `podium-${i}`} style={styles.podiumSlot}>
+                      <Text style={[styles.podiumCrown, isCenter && { fontSize: 38 }]}>{cfg.crown}</Text>
 
-                  {/* Avatar circle */}
-                  <View style={[styles.podiumAvatarWrap, {
-                    width: cfg.size + 8, height: cfg.size + 8, borderRadius: (cfg.size + 8) / 2,
-                    borderColor: cfg.glow,
-                    ...(Platform.OS === 'web' ? { boxShadow: `0px 8px 24px ${cfg.glow}88` } : {}),
-                  }]}>
-                    <LinearGradient colors={cfg.gradient} style={[styles.podiumAvatarGrad, { width: cfg.size + 8, height: cfg.size + 8, borderRadius: (cfg.size + 8) / 2 }]}>
-                      <Image source={getAvatar(lb.avatar)} style={{ width: cfg.size - 4, height: cfg.size - 4, borderRadius: (cfg.size - 4) / 2 }} />
-                    </LinearGradient>
-                  </View>
+                      {/* Properly centered single-ring avatar */}
+                      <LinearGradient
+                        colors={cfg.gradient}
+                        style={[
+                          styles.podiumAvatarRing,
+                          {
+                            width: avatarOuter,
+                            height: avatarOuter,
+                            borderRadius: avatarOuter / 2,
+                            ...(Platform.OS === 'web'
+                              ? { boxShadow: `0px 8px 24px ${cfg.glow}77` }
+                              : {}),
+                          },
+                        ]}
+                      >
+                        <Image
+                          source={getAvatar(lb.avatar)}
+                          style={{
+                            width: avatarInner,
+                            height: avatarInner,
+                            borderRadius: avatarInner / 2,
+                            borderWidth: 2,
+                            borderColor: '#FFFFFF',
+                          }}
+                        />
+                      </LinearGradient>
 
-                  <Text style={styles.podiumName} numberOfLines={1}>{lb.name}</Text>
-                  <Text style={styles.podiumXP}>⭐ {lb.xp.toLocaleString()}</Text>
+                      <Text style={styles.podiumName} numberOfLines={1}>
+                        {lb.name}
+                      </Text>
+                      <View style={styles.podiumXpPill}>
+                        <Text style={styles.podiumXP}>⭐ {lb.xp.toLocaleString()}</Text>
+                      </View>
 
-                  {/* Podium block */}
-                  <LinearGradient colors={cfg.gradient} style={[styles.podiumBlock, { height: cfg.height }]}>
-                    <Text style={styles.podiumRankText}>{cfg.label}</Text>
-                  </LinearGradient>
-                </View>
-              );
-            })}
-          </Animated.View>
-        )}
+                      <LinearGradient
+                        colors={cfg.gradient}
+                        style={[styles.podiumBlock, { height: cfg.height }]}
+                      >
+                        <Text style={styles.podiumRankText}>{cfg.label}</Text>
+                      </LinearGradient>
+                    </View>
+                  );
+                })}
+              </Animated.View>
+            )}
+          </View>
+        </LinearGradient>
 
         {/* Rankings list */}
         <View style={styles.rankSection}>
-          <Text style={styles.rankTitle}>🎖️ All Rankings</Text>
+          <View style={styles.rankInner}>
+            <Text style={styles.rankTitle}>🎖️ All Rankings</Text>
 
           {rest.map((lb, index) => {
             const rank = index + 4;
@@ -197,6 +221,7 @@ export default function LeaderboardScreen() {
               <Text style={styles.emptyText}>Be the first champion!</Text>
             </View>
           )}
+          </View>
         </View>
 
         <View style={{ height: 120 }} />
@@ -211,45 +236,69 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { paddingBottom: 40 },
 
-  header: { paddingTop: 60, paddingHorizontal: 24, marginBottom: 16 },
-  title: { fontFamily: Fonts.heading, fontSize: 36, color: '#FFFFFF' },
-  subtitle: { fontFamily: Fonts.bodyReg, fontSize: 15, color: 'rgba(255,255,255,0.75)', marginTop: 4 },
+  heroWrap: {
+    width: '100%',
+    paddingTop: 52,
+    paddingHorizontal: 16,
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  heroInner: { width: '100%', maxWidth: 780, alignSelf: 'center' },
+  header: { marginBottom: 18, paddingHorizontal: 8 },
+  title: { fontFamily: Fonts.heading, fontSize: 34, color: '#FFFFFF' },
+  subtitle: { fontFamily: Fonts.bodyReg, fontSize: 15, color: 'rgba(255,255,255,0.82)', marginTop: 4 },
 
   podiumArea: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'flex-end',
-    paddingHorizontal: 20,
-    paddingBottom: 0,
-    gap: 8,
-    minHeight: 280,
-  },
-  podiumSlot: { alignItems: 'center', flex: 1 },
-  podiumCrown: { fontSize: 32, marginBottom: 6 },
-  podiumAvatarWrap: { borderWidth: 4, marginBottom: 8 },
-  podiumAvatarGrad: { justifyContent: 'center', alignItems: 'center' },
-  podiumName: { fontFamily: Fonts.body, fontSize: 13, color: '#FFFFFF', textAlign: 'center', marginBottom: 2 },
-  podiumXP: { fontFamily: Fonts.bodySemi, fontSize: 12, color: Colors.yellow, marginBottom: 8 },
-  podiumBlock: {
-    width: '100%',
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-    justifyContent: 'center',
-    alignItems: 'center',
+    gap: 12,
     paddingTop: 8,
   },
-  podiumRankText: { fontFamily: Fonts.heading, fontSize: 16, color: '#FFFFFF' },
+  podiumSlot: { alignItems: 'center', flex: 1, maxWidth: 230 },
+  podiumCrown: { fontSize: 30, marginBottom: 6 },
+  podiumAvatarRing: {
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 10,
+    overflow: 'hidden',
+  },
+  podiumName: {
+    fontFamily: Fonts.body,
+    fontSize: 14,
+    color: '#FFFFFF',
+    textAlign: 'center',
+    marginBottom: 4,
+    paddingHorizontal: 4,
+  },
+  podiumXpPill: {
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderRadius: Radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.25)',
+  },
+  podiumXP: { fontFamily: Fonts.bodySemi, fontSize: 12, color: '#FDE047' },
+  podiumBlock: {
+    width: '100%',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  podiumRankText: { fontFamily: Fonts.heading, fontSize: 18, color: '#FFFFFF' },
 
   rankSection: {
-    backgroundColor: Colors.bg,
-    borderTopLeftRadius: 36,
-    borderTopRightRadius: 36,
-    padding: 24,
+    paddingHorizontal: 20,
     paddingTop: 28,
-    minHeight: 300,
-    marginTop: 8,
+    minHeight: 280,
   },
-  rankTitle: { fontFamily: Fonts.heading, fontSize: 22, color: Colors.textDark, marginBottom: 20 },
+  rankInner: { width: '100%', maxWidth: 780, alignSelf: 'center' },
+  rankTitle: { fontFamily: Fonts.heading, fontSize: 22, color: Colors.textDark, marginBottom: 18 },
 
   rankRow: {
     flexDirection: 'row',

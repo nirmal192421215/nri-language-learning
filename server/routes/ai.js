@@ -1,4 +1,5 @@
-// Server-side Gemini AI proxy (keeps GEMINI_API_KEY completely off client bundles)
+// Server-side Gemini AI proxy with automatic free-tier multi-model fallback
+// Keeps GEMINI_API_KEY completely off client bundles.
 const express = require('express');
 const { requireAuth } = require('../middleware/auth');
 const { createRateLimiter } = require('../middleware/security');
@@ -7,20 +8,16 @@ const { cleanText, validateLanguage, validateTier } = require('../middleware/val
 const router = express.Router();
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+const CHAT_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-flash-latest'];
+const FAST_JSON_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
+
 const aiRateLimit = createRateLimiter({
   windowMs: 60_000,
   max: 20,
   message: 'AI tutor needs a short breather! Please try again in a minute.',
 });
 
-async function callGemini({ model, prompt, json = false }) {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey) {
-    const err = new Error('AI service is not configured on the server.');
-    err.status = 503;
-    throw err;
-  }
-
+async function callSingleModel({ apiKey, model, prompt, json, timeoutMs = 12_000 }) {
   const body = {
     contents: [{ parts: [{ text: prompt }] }],
     ...(json ? { generationConfig: { responseMimeType: 'application/json' } } : {}),
@@ -30,23 +27,57 @@ async function callGemini({ model, prompt, json = false }) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   if (!res.ok) {
-    const err = new Error(`AI provider error (${res.status}).`);
-    err.status = res.status === 429 ? 429 : 502;
+    const err = new Error(`Model ${model} returned ${res.status}`);
+    err.status = res.status;
     throw err;
   }
 
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
   if (typeof text !== 'string' || !text.trim()) {
-    const err = new Error('Empty response from AI provider.');
+    const err = new Error(`Model ${model} returned empty output`);
     err.status = 502;
     throw err;
   }
   return text;
+}
+
+async function callGemini({ models, prompt, json = false }) {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) {
+    const err = new Error('AI service is not configured on the server.');
+    err.status = 503;
+    throw err;
+  }
+
+  let lastErr = null;
+  for (const model of models) {
+    try {
+      return await callSingleModel({ apiKey, model, prompt, json, timeoutMs: 12_000 });
+    } catch (err) {
+      lastErr = err;
+      const status = err?.status;
+      console.warn(`AI fallback: ${model} failed (${status || err.message}), trying next...`);
+      // Stop immediately only on invalid API key (400/401/403)
+      if (status === 401 || status === 403) {
+        const keyErr = new Error('AI API key was rejected by Google. Please check GEMINI_API_KEY on Render.');
+        keyErr.status = 502;
+        throw keyErr;
+      }
+    }
+  }
+
+  const finalErr = new Error(
+    lastErr?.status === 429
+      ? 'Free AI limit reached for this minute. Please wait a few seconds and try again!'
+      : 'AI tutor is busy right now. Please try again in a few seconds!'
+  );
+  finalErr.status = lastErr?.status === 429 ? 429 : 503;
+  throw finalErr;
 }
 
 function parseJsonResponse(rawText) {
@@ -70,13 +101,13 @@ The 'question' text MUST be in English. The 4 'options' MUST be in native ${lang
 Output JSON array. Keys: id (0-9), question (string), options (4 strings), correctOption (0-3), type ("text").`;
 
   try {
-    const raw = await callGemini({ model: 'gemini-flash-lite-latest', prompt, json: true });
+    const raw = await callGemini({ models: FAST_JSON_MODELS, prompt, json: true });
     const parsed = parseJsonResponse(raw);
     if (!Array.isArray(parsed)) return res.status(502).json({ error: 'Invalid AI question format.' });
     return res.json(parsed.slice(0, 10));
   } catch (err) {
     console.error('AI /assessment error:', err.message);
-    return res.status(err.status || 502).json({ error: 'Could not generate assessment right now.' });
+    return res.status(err.status || 502).json({ error: err.message || 'Could not generate assessment right now.' });
   }
 });
 
@@ -90,23 +121,23 @@ router.post('/tutor', async (req, res) => {
 
   const prompt = `You are a friendly, witty, kid-safe AI language tutor for children!
 The user is learning ${langCheck.value} at proficiency level: ${userLevel}.
-Keep responses strictly child-friendly, encouraging, and funny.
+Keep responses strictly child-friendly, encouraging, and fun.
 Recent chat history:
 ${chatHistory}
 
 User said: "${userMessage}"
 
 Requirements:
-- Maximum 10-15 words total (ONE short punchy sentence).
+- Maximum 12-18 words total (ONE short friendly sentence + ask them to try a word).
 - Always include the native script for ${langCheck.value} next to any transliterated word, e.g. "Nandri (நன்றி)".
 - Use 1-2 cheerful emojis.`;
 
   try {
-    const text = await callGemini({ model: 'gemini-flash-latest', prompt, json: false });
+    const text = await callGemini({ models: CHAT_MODELS, prompt, json: false });
     return res.json({ text: text.trim() });
   } catch (err) {
     console.error('AI /tutor error:', err.message);
-    return res.status(err.status || 502).json({ error: "I'm having trouble thinking right now. Please try again soon!" });
+    return res.status(err.status || 502).json({ error: err.message || "I'm having trouble thinking right now. Please try again soon!" });
   }
 });
 
@@ -124,13 +155,13 @@ The 'question' text MUST be in English. The 4 'options' MUST be written in nativ
 Output JSON array. Keys: id (0-19), question (string), options (4 strings), correctOption (0-3), type ("text").`;
 
   try {
-    const raw = await callGemini({ model: 'gemini-flash-lite-latest', prompt, json: true });
+    const raw = await callGemini({ models: FAST_JSON_MODELS, prompt, json: true });
     const parsed = parseJsonResponse(raw);
     if (!Array.isArray(parsed)) return res.status(502).json({ error: 'Invalid AI practice format.' });
     return res.json(parsed.slice(0, 20));
   } catch (err) {
     console.error('AI /practice error:', err.message);
-    return res.status(err.status || 502).json({ error: 'Could not load practice questions right now.' });
+    return res.status(err.status || 502).json({ error: err.message || 'Could not load practice questions right now.' });
   }
 });
 
@@ -148,13 +179,13 @@ For each exercise provide:
 Output JSON array with keys: id (0-4), english, correctOrder, scrambledWords.`;
 
   try {
-    const raw = await callGemini({ model: 'gemini-flash-lite-latest', prompt, json: true });
+    const raw = await callGemini({ models: FAST_JSON_MODELS, prompt, json: true });
     const parsed = parseJsonResponse(raw);
     if (!Array.isArray(parsed)) return res.status(502).json({ error: 'Invalid AI sentence format.' });
     return res.json(parsed.slice(0, 5));
   } catch (err) {
     console.error('AI /sentence error:', err.message);
-    return res.status(err.status || 502).json({ error: 'Could not load sentence exercises right now.' });
+    return res.status(err.status || 502).json({ error: err.message || 'Could not load sentence exercises right now.' });
   }
 });
 
@@ -170,13 +201,13 @@ Create 10 flashcards for [${skill}]. Seed: ${Math.random()}
 Output JSON array of EXACTLY 10 objects with keys: id (0-9), term, translation, emoji.`;
 
   try {
-    const raw = await callGemini({ model: 'gemini-flash-lite-latest', prompt, json: true });
+    const raw = await callGemini({ models: FAST_JSON_MODELS, prompt, json: true });
     const parsed = parseJsonResponse(raw);
     if (!Array.isArray(parsed)) return res.status(502).json({ error: 'Invalid AI flashcard format.' });
     return res.json(parsed.slice(0, 10));
   } catch (err) {
     console.error('AI /flashcards error:', err.message);
-    return res.status(err.status || 502).json({ error: 'Could not load flashcards right now.' });
+    return res.status(err.status || 502).json({ error: err.message || 'Could not load flashcards right now.' });
   }
 });
 
@@ -195,7 +226,7 @@ Return ONE JSON object with:
 4. 'questions': exactly 3 comprehension questions with { question, options (4 English strings), correctOption (0-3) }.`;
 
   try {
-    const raw = await callGemini({ model: 'gemini-flash-lite-latest', prompt, json: true });
+    const raw = await callGemini({ models: FAST_JSON_MODELS, prompt, json: true });
     const parsed = parseJsonResponse(raw);
     if (!parsed || !Array.isArray(parsed.paragraphs) || !Array.isArray(parsed.questions)) {
       return res.status(502).json({ error: 'Invalid AI story format.' });
@@ -203,7 +234,7 @@ Return ONE JSON object with:
     return res.json(parsed);
   } catch (err) {
     console.error('AI /reading error:', err.message);
-    return res.status(err.status || 502).json({ error: 'Could not generate a story right now.' });
+    return res.status(err.status || 502).json({ error: err.message || 'Could not generate a story right now.' });
   }
 });
 

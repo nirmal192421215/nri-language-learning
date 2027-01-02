@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, Dimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import * as Speech from 'expo-speech';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from 'expo-router';
-import { SPEECH_CODES } from '../../constants/translations';
+import { speakText } from '../../utils/speech';
 import LetterTracingCanvas from './LetterTracingCanvas';
 
 const { width } = Dimensions.get('window');
@@ -91,8 +90,7 @@ export default function AlphabetGridUI({ skill, title }: { skill: string; title:
     setActiveLetter(index);
     const letter = letters[index]?.letter;
     if (letter) {
-      Speech.stop();
-      Speech.speak(letter, { language: SPEECH_CODES[lang] || 'ta-IN', rate: 0.8, pitch: 1 });
+      speakText(letter, lang, { slow: true });
     }
   };
 
@@ -115,21 +113,37 @@ export default function AlphabetGridUI({ skill, title }: { skill: string; title:
               <Text style={styles.activeSoundText}>/{letters[activeLetter].sound}/</Text>
               <Text style={styles.activeDescText}>{letters[activeLetter].desc}</Text>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setShowTracer((v) => !v)}
-              style={{
-                marginTop: 16,
-                backgroundColor: 'white',
-                paddingHorizontal: 18,
-                paddingVertical: 10,
-                borderRadius: 999,
-              }}
-            >
-              <Text style={{ fontWeight: 'bold', color: '#059669' }}>
-                {showTracer ? 'Hide Tracing Pad' : '✍️ Trace this letter (+5 XP)'}
-              </Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Replay letter sound"
+                onPress={() => speakText(letters[activeLetter].letter, lang, { slow: true })}
+                style={{
+                  backgroundColor: 'rgba(255,255,255,0.22)',
+                  paddingHorizontal: 16,
+                  paddingVertical: 10,
+                  borderRadius: 999,
+                  borderWidth: 1.5,
+                  borderColor: 'rgba(255,255,255,0.5)',
+                }}
+              >
+                <Text style={{ fontWeight: 'bold', color: 'white' }}>🔊 Hear Sound</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setShowTracer((v) => !v)}
+                style={{
+                  backgroundColor: 'white',
+                  paddingHorizontal: 18,
+                  paddingVertical: 10,
+                  borderRadius: 999,
+                }}
+              >
+                <Text style={{ fontWeight: 'bold', color: '#059669' }}>
+                  {showTracer ? 'Hide Tracing Pad' : '✍️ Trace this letter (+5 XP)'}
+                </Text>
+              </Pressable>
+            </View>
           </Animated.View>
 
           {showTracer && (

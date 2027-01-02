@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable, ActivityIndicator, ScrollView } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Speech from 'expo-speech';
 import Animated, { FadeInUp, useSharedValue, useAnimatedStyle, withTiming, SlideInRight } from 'react-native-reanimated';
 import { generateFlashcardLesson } from '../../utils/ai';
+import { speakText } from '../../utils/speech';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from 'expo-router';
-import { SPEECH_CODES } from '../../constants/translations';
 import { Colors, Fonts, Radius } from '../KidsTheme';
 import {
   SrsCard,
@@ -41,6 +40,7 @@ export default function Flashcards({ skill, title }: { skill: string; title: str
   const [isFetchingNew, setIsFetchingNew] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [isFinished, setIsFinished] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
 
   const isFlipped = useSharedValue(0);
 
@@ -133,9 +133,12 @@ export default function Flashcards({ skill, title }: { skill: string; title: str
     setHasFlipped(true);
   };
 
-  const speakTerm = (term: string) => {
-    Speech.stop();
-    Speech.speak(term, { language: SPEECH_CODES[lang] || 'ta-IN', rate: 0.8, pitch: 1 });
+  const speakTerm = (term: string, slow = false) => {
+    speakText(term, lang, {
+      slow,
+      onStart: () => setIsSpeaking(true),
+      onDone: () => setIsSpeaking(false),
+    });
   };
 
   const handleRate = async (rating: SrsRating) => {
@@ -255,14 +258,24 @@ export default function Flashcards({ skill, title }: { skill: string; title: str
             <Text style={styles.cardHint}>Tap card to flip · Spaced Repetition</Text>
             <Text style={{ fontSize: 72, marginBottom: 16 }}>{currentCard.emoji}</Text>
             <Text style={styles.nativeText}>{currentCard.term}</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Hear pronunciation"
-              onPress={() => speakTerm(currentCard.term)}
-              style={styles.audioPill}
-            >
-              <Text style={styles.audioPillText}>🔊 Listen</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 18, zIndex: 10 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Hear pronunciation"
+                onPress={() => speakTerm(currentCard.term, false)}
+                style={[styles.audioPill, isSpeaking && { backgroundColor: '#D1FAE5' }]}
+              >
+                <Text style={styles.audioPillText}>{isSpeaking ? '🔊 Playing...' : '🔊 Listen'}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Hear slow pronunciation"
+                onPress={() => speakTerm(currentCard.term, true)}
+                style={styles.audioPill}
+              >
+                <Text style={styles.audioPillText}>🐢 Slow</Text>
+              </Pressable>
+            </View>
           </Animated.View>
 
           {/* Back */}
@@ -311,8 +324,8 @@ export default function Flashcards({ skill, title }: { skill: string; title: str
 }
 
 const styles = StyleSheet.create({
-  scrollContent: { paddingBottom: 40, alignItems: 'center' },
-  topRow: { flexDirection: 'row', alignItems: 'center', width: '100%', marginBottom: 16 },
+  scrollContent: { paddingBottom: 40, alignItems: 'center', width: '100%', maxWidth: 780, alignSelf: 'center' },
+  topRow: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 780, marginBottom: 20, paddingHorizontal: 4 },
   title: { fontSize: 22, fontFamily: Fonts.heading, color: '#065F46' },
   metaText: { fontSize: 13, fontFamily: Fonts.bodySemi, color: '#047857', marginTop: 2 },
   newWordsBtn: {
@@ -366,11 +379,13 @@ const styles = StyleSheet.create({
   backNativeText: { fontSize: 20, fontFamily: Fonts.bodySemi, color: '#059669', marginTop: 8 },
   cardHint: { position: 'absolute', top: 18, fontSize: 11, fontFamily: Fonts.bodySemi, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: 1 },
   audioPill: {
-    marginTop: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: '#ECFDF5',
     borderRadius: Radius.pill,
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderWidth: 1.5,
     borderColor: '#10B981',
     zIndex: 10,

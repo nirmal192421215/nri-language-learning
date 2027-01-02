@@ -2,11 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Speech from 'expo-speech';
 import Animated, { FadeIn, FadeInDown, FadeInUp, useSharedValue, useAnimatedStyle, withSpring, withRepeat, withSequence, withTiming, Easing } from 'react-native-reanimated';
 import { useAuth } from '../context/AuthContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { LISTEN_GAME_POOLS, SPEECH_CODES } from '../constants/translations';
+import { LISTEN_GAME_POOLS } from '../constants/translations';
+import { speakText } from '../utils/speech';
 import { Colors, Fonts, Radius, Shadow } from '../components/KidsTheme';
 
 // Shared: game complete screen
@@ -132,7 +132,6 @@ export default function GameListenScreen() {
 
   const lang = user?.learningLanguage || 'tamil';
   const QUESTION_POOL = LISTEN_GAME_POOLS[lang] || LISTEN_GAME_POOLS['tamil'];
-  const speechCode = SPEECH_CODES[lang] || 'ta-IN';
 
   const [questions, setQuestions] = useState<typeof QUESTION_POOL>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -164,8 +163,9 @@ export default function GameListenScreen() {
 
   const playAudio = () => {
     speakerScale.value = withSequence(withSpring(1.2, { damping: 8 }), withSpring(1));
-    Speech.stop();
-    Speech.speak(currentQ.target, { language: speechCode, rate: 0.85, pitch: 1 });
+    if (currentQ?.target) {
+      speakText(currentQ.target, lang);
+    }
   };
 
   const handleSelect = (idx: number) => {

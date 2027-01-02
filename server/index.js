@@ -26,6 +26,7 @@ const {
   serializePublicLeaderboardUser,
 } = require('./lib/progress');
 const aiRoutes = require('./routes/ai');
+const ttsRoutes = require('./routes/tts');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -134,6 +135,9 @@ app.get('/api/health', (_req, res) => {
 
 // Server-side AI proxy (authenticated + rate-limited)
 app.use('/api/ai', aiRoutes);
+
+// Free native-voice TTS audio proxy (cached, rate-limited)
+app.use('/api/tts', ttsRoutes);
 
 // Authenticated: Login / sync current user
 app.post('/api/login', requireAuth, requireDb, async (req, res) => {
